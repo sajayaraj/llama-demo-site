@@ -15,3 +15,22 @@ In test mode, add `country=FR` to preview Adaptive Pricing, for example `/api/ch
 3. Deploy.
 
 Do not commit the secret key. Opening the site as static files (or on GitHub Pages) will not run the function; use the Vercel deployment to try Checkout.
+
+## Subscribers and premium
+
+After payment, Stripe calls `/api/webhook`, which records the subscriber in Postgres and sets `is_premium` when the subscription is `trialing` or `active`. `success.html` polls `/api/status` until premium is unlocked.
+
+1. In the Vercel project, open **Storage**, create a **Neon Postgres** database, and connect it to this project. A default connection sets `DATABASE_URL`. This project's Neon integration uses the `STORAGE` prefix, so the connection string is `STORAGE_URL`. The app reads `DATABASE_URL`, then `STORAGE_URL`. The `subscribers` table is created on first use (`db/schema.sql`).
+2. In the Stripe Dashboard, open **Developers → Webhooks → Add endpoint**. Set the endpoint URL to `https://llama-demo-site.vercel.app/api/webhook` and select these events:
+   - `checkout.session.completed`
+   - `customer.subscription.created`
+   - `customer.subscription.updated`
+   - `customer.subscription.deleted`
+   - `invoice.payment_failed`
+3. Copy the endpoint signing secret into the Vercel environment variable `STRIPE_WEBHOOK_SECRET`, then redeploy.
+
+To test locally, forward events at the Stripe CLI (use the `whsec_...` secret it prints as `STRIPE_WEBHOOK_SECRET`):
+
+```
+stripe listen --forward-to localhost:3000/api/webhook
+```

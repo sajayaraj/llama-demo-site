@@ -1,8 +1,9 @@
 {
   "name": "llama-demo-site",
   "private": true,
-  "description": "Llama Inc. demo landing page with a Stripe Checkout serverless function.",
+  "description": "Llama Inc. demo landing page with Stripe Checkout and a subscriber webhook.",
   "dependencies": {
+    "@neondatabase/serverless": "1.2.2",
     "stripe": "23.3.0"
   }
 }
