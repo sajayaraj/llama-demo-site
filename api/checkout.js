@@ -1,6 +1,7 @@
 const Stripe = require('stripe');
 
-const PRICE_ID = 'price_1UkSHBBuLl8i1vUwA0AnMbgF';
+const MONTHLY_PRICE_ID = 'price_1UkSHBBuLl8i1vUwA0AnMbgF';
+const YEARLY_PRODUCT_ID = 'prod_Vm5tQx9cE0Z88W';
 
 function headerValue(req, name) {
   const value = req.headers[name];
@@ -26,17 +27,50 @@ function sendText(res, status, message) {
   res.end(message);
 }
 
-function countryParam(req) {
-  if (req.query && req.query.country != null) {
-    const value = req.query.country;
+function queryParam(req, name) {
+  if (req.query && req.query[name] != null) {
+    const value = req.query[name];
     return Array.isArray(value) ? String(value[0]) : String(value);
   }
   if (!req.url) return '';
   try {
-    return new URL(req.url, 'http://localhost').searchParams.get('country') || '';
+    return new URL(req.url, 'http://localhost').searchParams.get(name) || '';
   } catch (err) {
     return '';
   }
+}
+
+function countryParam(req) {
+  return queryParam(req, 'country');
+}
+
+function selectedPlan(req) {
+  return queryParam(req, 'plan').trim().toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
+}
+
+function priceIdOf(price) {
+  if (!price) return '';
+  return typeof price === 'string' ? price : price.id || '';
+}
+
+async function priceForPlan(stripe, plan) {
+  if (plan !== 'yearly') return MONTHLY_PRICE_ID;
+
+  const listed = await stripe.prices.list({
+    product: YEARLY_PRODUCT_ID,
+    active: true,
+    limit: 100,
+  });
+  const yearly = (listed.data || []).find(function (price) {
+    return price.recurring && price.recurring.interval === 'year';
+  });
+  if (yearly && yearly.id) return yearly.id;
+
+  const product = await stripe.products.retrieve(YEARLY_PRODUCT_ID);
+  const fallback = priceIdOf(product && product.default_price);
+  if (fallback) return fallback;
+
+  throw new Error('No yearly price found for Llama Plus.');
 }
 
 // Stripe test mode treats test+location_CC@example.com as a customer in that country.
@@ -69,7 +103,8 @@ module.exports = async function handler(req, res) {
     const stripe = new Stripe(secretKey);
     const sessionParams = {
       mode: 'subscription',
-      line_items: [{ price: PRICE_ID, quantity: 1 }],
+      line_items: [{ price: await priceForPlan(stripe, selectedPlan(req)), quantity: 1 }],
+      subscription_data: { trial_period_days: 2 },
       success_url: `${origin}/success.html?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/#pricing`,
     };

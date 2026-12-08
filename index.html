@@ -26,9 +26,8 @@
     },
     plus: {
       monthly: "$89",
-      yearly: "$80",
-      yearlyNote: "Save 17% vs. monthly",
-      trial: "7-day free trial"
+      yearly: "$800",
+      trial: "2-day free trial"
     }
   };
 </script>
@@ -112,6 +111,17 @@
   .price { font-size: 44px; font-weight: 700; letter-spacing: -0.02em; }
   .period { color: var(--muted); font-size: 16px; }
   .alt-price { color: var(--muted); font-size: 15px; margin-top: 4px; }
+  .billing-toggle {
+    display: inline-flex; align-self: flex-start; flex-wrap: wrap; gap: 4px;
+    background: var(--sand); border: 1px solid var(--line); border-radius: 999px;
+    padding: 4px; margin: 0 0 16px;
+  }
+  .billing-toggle button {
+    appearance: none; border: 0; background: transparent; color: var(--muted);
+    font: inherit; font-weight: 600; font-size: 14px; line-height: 1.2;
+    padding: 8px 14px; border-radius: 999px; cursor: pointer;
+  }
+  .billing-toggle button[aria-pressed="true"] { background: var(--teal); color: #fff; }
   .plan ul { list-style: none; padding: 0; margin: 22px 0 28px; flex: 1; }
   .plan li { padding: 7px 0 7px 28px; position: relative; }
   .plan li::before { content: "✓"; position: absolute; left: 0; color: var(--teal); font-weight: 700; }
@@ -222,11 +232,14 @@
           <span class="badge" data-price="plus.trial"></span>
           <h3>Llama Plus</h3>
           <p class="desc">For travelers who want it all</p>
-          <div class="price-row">
-            <span class="price" data-price="plus.monthly"></span>
-            <span class="period">/ month</span>
+          <div class="billing-toggle" role="group" aria-label="Llama Plus billing period">
+            <button type="button" data-plan="monthly" aria-pressed="true">Monthly · $89</button>
+            <button type="button" data-plan="yearly" aria-pressed="false">Yearly · $800</button>
           </div>
-          <div class="alt-price">or <span data-price="plus.yearly"></span> / year · <span data-price="plus.yearlyNote"></span></div>
+          <div class="price-row">
+            <span class="price" id="plus-price" data-price="plus.monthly"></span>
+            <span class="period" id="plus-period">/ month</span>
+          </div>
           <ul>
             <li>Unlimited AI itineraries</li>
             <li>Live re-planning when plans change</li>
@@ -261,12 +274,27 @@
     if (value != null) el.textContent = value;
   });
 
-  // Wire Subscribe buttons to the Payment Link, or keep them as a placeholder.
+  // Wire Subscribe buttons to monthly or yearly Checkout, or keep them as a placeholder.
   var links = document.querySelectorAll(".subscribe-link");
   var url = (PAYMENT_LINK_URL || "").trim();
-  if (url) {
-    links.forEach(function (a) { a.href = url; });
-  } else {
+  var plusPrice = document.getElementById("plus-price");
+  var plusPeriod = document.getElementById("plus-period");
+  var planButtons = document.querySelectorAll(".billing-toggle [data-plan]");
+
+  function applyPlan(plan) {
+    var yearly = plan === "yearly";
+    if (plusPrice) plusPrice.textContent = yearly ? PRICING.plus.yearly : PRICING.plus.monthly;
+    if (plusPeriod) plusPeriod.textContent = yearly ? "/ year" : "/ month";
+    planButtons.forEach(function (btn) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-plan") === (yearly ? "yearly" : "monthly") ? "true" : "false");
+    });
+    if (url) {
+      var href = url + (url.indexOf("?") === -1 ? "?" : "&") + "plan=" + (yearly ? "yearly" : "monthly");
+      links.forEach(function (a) { a.href = href; });
+    }
+  }
+
+  if (!url) {
     links.forEach(function (a) {
       a.href = "#";
       a.setAttribute("data-placeholder", "true");
@@ -275,6 +303,16 @@
     });
     document.getElementById("placeholder-note").classList.add("show");
   }
+
+  planButtons.forEach(function (btn) {
+    var plan = btn.getAttribute("data-plan") === "yearly" ? "yearly" : "monthly";
+    var amount = plan === "yearly" ? PRICING.plus.yearly : PRICING.plus.monthly;
+    btn.textContent = (plan === "yearly" ? "Yearly" : "Monthly") + " · " + amount;
+    btn.addEventListener("click", function () {
+      applyPlan(plan);
+    });
+  });
+  applyPlan("monthly");
 </script>
 </body>
 </html>
