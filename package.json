@@ -1,0 +1,8 @@
+{
+  "name": "llama-demo-site",
+  "private": true,
+  "description": "Llama Inc. demo landing page with a Stripe Checkout serverless function.",
+  "dependencies": {
+    "stripe": "23.3.0"
+  }
+}
