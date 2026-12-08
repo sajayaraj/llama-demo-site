@@ -26,6 +26,27 @@ function sendText(res, status, message) {
   res.end(message);
 }
 
+function countryParam(req) {
+  if (req.query && req.query.country != null) {
+    const value = req.query.country;
+    return Array.isArray(value) ? String(value[0]) : String(value);
+  }
+  if (!req.url) return '';
+  try {
+    return new URL(req.url, 'http://localhost').searchParams.get('country') || '';
+  } catch (err) {
+    return '';
+  }
+}
+
+// Stripe test mode treats test+location_CC@example.com as a customer in that country.
+function testLocationEmail(req, secretKey) {
+  if (!String(secretKey).startsWith('sk_test_')) return null;
+  const country = countryParam(req);
+  if (!/^[A-Za-z]{2}$/.test(country)) return null;
+  return `test+location_${country.toUpperCase()}@example.com`;
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST');
@@ -46,12 +67,15 @@ module.exports = async function handler(req, res) {
 
     const origin = requestOrigin(req);
     const stripe = new Stripe(secretKey);
-    const session = await stripe.checkout.sessions.create({
+    const sessionParams = {
       mode: 'subscription',
       line_items: [{ price: PRICE_ID, quantity: 1 }],
       success_url: `${origin}/success.html?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/#pricing`,
-    });
+    };
+    const customerEmail = testLocationEmail(req, secretKey);
+    if (customerEmail) sessionParams.customer_email = customerEmail;
+    const session = await stripe.checkout.sessions.create(sessionParams);
 
     if (!session || !session.url) {
       throw new Error('Stripe did not return a Checkout URL.');
