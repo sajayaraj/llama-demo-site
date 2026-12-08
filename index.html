@@ -10,13 +10,12 @@
   ===================================================================
   EDITABLE SETTINGS  (change these, save, and reload the page)
   ===================================================================
-  PAYMENT_LINK_URL : Paste your own Stripe Payment Link here, e.g.
-                    "https://buy.stripe.com/..."
-                    While it is empty (""), the Subscribe button stays a
-                    placeholder (href="#") and does nothing when clicked.
+  PAYMENT_LINK_URL : Where the Subscribe buttons go. "/api/checkout"
+                    starts Stripe Checkout on Vercel. While it is empty
+                    (""), the Subscribe button stays a placeholder (href="#").
 -->
 <script>
-  const PAYMENT_LINK_URL = "";
+  const PAYMENT_LINK_URL = "/api/checkout";
 
   // Pricing copy shown on the page. Edit the text freely.
   const PRICING = {
@@ -26,7 +25,7 @@
       note: "For occasional trips"
     },
     plus: {
-      monthly: "$8",
+      monthly: "$89",
       yearly: "$80",
       yearlyNote: "Save 17% vs. monthly",
       trial: "7-day free trial"
