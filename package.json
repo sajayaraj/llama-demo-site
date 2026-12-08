@@ -1,0 +1,8 @@
+{
+  "name": "llama-inc",
+  "private": true,
+  "description": "Llama Inc. demo landing page. Stripe Checkout runs as a Vercel function.",
+  "dependencies": {
+    "stripe": "^23.3.0"
+  }
+}
