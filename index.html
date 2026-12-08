@@ -10,15 +10,17 @@
   ===================================================================
   EDITABLE SETTINGS  (change these, save, and reload the page)
   ===================================================================
-  PAYMENT_LINK_URL : Paste your own Stripe Payment Link here, e.g.
-                    "https://buy.stripe.com/..."
+  PAYMENT_LINK_URL : Where the Subscribe buttons go. "/api/checkout"
+                    starts Stripe Checkout for monthly Llama Plus via the
+                    Vercel function in api/checkout.js.
                     While it is empty (""), the Subscribe button stays a
                     placeholder (href="#") and does nothing when clicked.
 -->
 <script>
-  const PAYMENT_LINK_URL = "";
+  const PAYMENT_LINK_URL = "/api/checkout";
 
   // Pricing copy shown on the page. Edit the text freely.
+  // Plus is monthly only: that is the price configured in Stripe.
   const PRICING = {
     free: {
       price: "$0",
@@ -26,10 +28,7 @@
       note: "For occasional trips"
     },
     plus: {
-      monthly: "$8",
-      yearly: "$80",
-      yearlyNote: "Save 17% vs. monthly",
-      trial: "7-day free trial"
+      monthly: "$89"
     }
   };
 </script>
@@ -106,7 +105,6 @@
   .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 400px)); gap: 28px; justify-content: center; }
   .plan { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 34px; display: flex; flex-direction: column; box-shadow: 0 6px 24px rgba(16,42,46,.05); }
   .plan.plus { border: 2px solid var(--teal); position: relative; }
-  .plan .badge { position: absolute; top: -14px; right: 24px; background: var(--coral); color: #fff; font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 999px; }
   .plan h3 { margin: 0 0 6px; font-size: 24px; }
   .plan .desc { color: var(--muted); margin: 0 0 20px; }
   .price-row { display: flex; align-items: baseline; gap: 6px; }
@@ -220,14 +218,13 @@
 
         <!-- Llama Plus -->
         <div class="plan plus">
-          <span class="badge" data-price="plus.trial"></span>
           <h3>Llama Plus</h3>
           <p class="desc">For travelers who want it all</p>
           <div class="price-row">
             <span class="price" data-price="plus.monthly"></span>
             <span class="period">/ month</span>
           </div>
-          <div class="alt-price">or <span data-price="plus.yearly"></span> / year · <span data-price="plus.yearlyNote"></span></div>
+          <div class="alt-price">Billed monthly</div>
           <ul>
             <li>Unlimited AI itineraries</li>
             <li>Live re-planning when plans change</li>
@@ -236,13 +233,14 @@
             <li>Priority support</li>
           </ul>
           <a class="btn btn-primary subscribe-link" id="subscribe-plus" href="#">Subscribe to Llama Plus</a>
-          <div class="trial-line"><span data-price="plus.trial"></span> · Cancel anytime</div>
+          <div class="trial-line">Cancel anytime</div>
         </div>
       </div>
 
       <div class="placeholder-note" id="placeholder-note">
-        <strong>Placeholder:</strong> the Subscribe button isn't connected yet. Paste your Stripe Payment Link into
-        <code>PAYMENT_LINK_URL</code> at the top of <code>index.html</code>.
+        <strong>Placeholder:</strong> the Subscribe button isn't connected yet. Set
+        <code>PAYMENT_LINK_URL</code> at the top of <code>index.html</code> to
+        <code>/api/checkout</code>.
       </div>
     </div>
   </section>
@@ -262,7 +260,7 @@
     if (value != null) el.textContent = value;
   });
 
-  // Wire Subscribe buttons to the Payment Link, or keep them as a placeholder.
+  // Wire Subscribe buttons to checkout, or keep them as a placeholder.
   var links = document.querySelectorAll(".subscribe-link");
   var url = (PAYMENT_LINK_URL || "").trim();
   if (url) {
@@ -271,7 +269,7 @@
     links.forEach(function (a) {
       a.href = "#";
       a.setAttribute("data-placeholder", "true");
-      a.setAttribute("title", "Placeholder: add your Stripe Payment Link in PAYMENT_LINK_URL");
+      a.setAttribute("title", "Placeholder: set PAYMENT_LINK_URL to /api/checkout");
       a.addEventListener("click", function (e) { e.preventDefault(); });
     });
     document.getElementById("placeholder-note").classList.add("show");
