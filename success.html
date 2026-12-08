@@ -45,7 +45,9 @@
   }
   .hero h1 { font-size: clamp(36px, 6vw, 56px); line-height: 1.08; margin: 0 0 18px; letter-spacing: -0.02em; }
   .hero h1 em { font-style: normal; color: var(--coral); }
-  .hero p { font-size: clamp(17px, 2vw, 21px); color: var(--muted); max-width: 560px; margin: 0 auto 32px; }
+  .hero p { font-size: clamp(17px, 2vw, 21px); color: var(--muted); max-width: 560px; margin: 0 auto 12px; }
+  .hero .status-detail { font-size: 16px; min-height: 1.4em; margin-bottom: 28px; }
+  .hero .unlocked { color: var(--ink); font-weight: 600; }
 
   footer { background: var(--ink); color: #d7e2e1; padding: 36px 0; font-size: 14px; }
   .footer-inner { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: center; }
@@ -67,9 +69,10 @@
 <main>
   <section class="hero">
     <div class="container">
-      <span class="eyebrow">Subscription confirmed</span>
+      <span class="eyebrow" id="status-eyebrow">Activating</span>
       <h1>Welcome to <em>Llama Plus</em></h1>
-      <p>You're in. Unlimited itineraries, live re-planning, and the rest of Llama Plus are ready for your next trip.</p>
+      <p id="status-line" aria-live="polite">Activating your Llama Plus…</p>
+      <p class="status-detail" id="status-detail"></p>
       <a class="btn btn-primary" href="/">Back to Llama</a>
     </div>
   </section>
@@ -81,6 +84,63 @@
     <div>Demo website for an interview exercise. Fictional company; no real purchases are made.</div>
   </div>
 </footer>
+
+<script>
+  var statusLine = document.getElementById("status-line");
+  var statusDetail = document.getElementById("status-detail");
+  var statusEyebrow = document.getElementById("status-eyebrow");
+  var sessionId = new URLSearchParams(location.search).get("session_id");
+  var started = Date.now();
+  var limitMs = 20000;
+
+  function planLabel(plan) {
+    if (plan === "yearly") return "Yearly";
+    if (plan === "monthly") return "Monthly";
+    return "Llama Plus";
+  }
+
+  function showUnlocked(data) {
+    statusEyebrow.textContent = "Premium unlocked";
+    statusLine.textContent = "Premium unlocked ✓";
+    statusLine.className = "unlocked";
+    var detail = planLabel(data.plan) + " plan";
+    if (data.status === "trialing") detail += " · 2-day free trial";
+    statusDetail.textContent = detail;
+  }
+
+  function showProcessing() {
+    statusEyebrow.textContent = "Still processing";
+    statusLine.textContent = "Still processing your subscription.";
+    statusLine.className = "";
+    statusDetail.textContent = "Premium will show here once Stripe finishes. You can refresh this page.";
+  }
+
+  function poll() {
+    var elapsed = Date.now() - started;
+    if (elapsed >= limitMs) {
+      showProcessing();
+      return;
+    }
+    fetch("/api/status?session_id=" + encodeURIComponent(sessionId), { cache: "no-store" })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (data && data.is_premium) {
+          showUnlocked(data);
+          return;
+        }
+        setTimeout(poll, 2000);
+      })
+      .catch(function () {
+        setTimeout(poll, 2000);
+      });
+  }
+
+  if (!sessionId) {
+    showProcessing();
+  } else {
+    poll();
+  }
+</script>
 
 </body>
 </html>
