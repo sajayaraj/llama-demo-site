@@ -2,9 +2,9 @@
 
 Static demo landing page for Llama Inc., a fictional AI travel planner.
 
-The **Subscribe** buttons go to `/api/checkout`. On Vercel that Node serverless function creates a Stripe Checkout Session in test mode (Llama Plus, $89/month) and redirects the visitor to Stripe-hosted Checkout. After payment, Stripe sends them to `success.html`.
+The **Subscribe** buttons go to `/api/checkout?plan=monthly` (Llama Plus at $89/month) or `/api/checkout?plan=yearly` ($800/year). Both plans include a 2-day free trial. Monthly uses price `price_1UkSHBBuLl8i1vUwA0AnMbgF`. Yearly lists the active prices on product `prod_Vm5tQx9cE0Z88W` and uses the one that recurs yearly, or that product's default price if none do. After payment, Stripe sends the visitor to `success.html`.
 
-In test mode, `/api/checkout?country=FR` previews Adaptive Pricing as a customer in France.
+In test mode, add `country=FR` to preview Adaptive Pricing, for example `/api/checkout?plan=yearly&country=FR`.
 
 ## Deploy on Vercel (Hobby)
 
@@ -14,4 +14,4 @@ In test mode, `/api/checkout?country=FR` previews Adaptive Pricing as a customer
    - **Value:** your Stripe **test** secret key (`sk_test_...`)
 3. Deploy.
 
-Do not commit the secret key. The price id is `price_1UkSHBBuLl8i1vUwA0AnMbgF`. Opening the site as static files (or on GitHub Pages) will not run the function; use the Vercel deployment to try Checkout.
+Do not commit the secret key. Opening the site as static files (or on GitHub Pages) will not run the function; use the Vercel deployment to try Checkout.
