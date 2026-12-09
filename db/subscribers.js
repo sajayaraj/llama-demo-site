@@ -122,6 +122,22 @@ async function upsertSubscriber(row) {
   }
 }
 
+async function findLatestByEmail(email) {
+  const sql = getSql();
+  await ensureSchema(sql);
+  const rows = await sql.query(
+    `
+    SELECT plan, status, is_premium, checkout_session_id, stripe_customer_id
+    FROM subscribers
+    WHERE lower(email) = lower($1)
+    ORDER BY id DESC
+    LIMIT 1
+    `,
+    [email]
+  );
+  return rows[0] || null;
+}
+
 async function findByCheckoutSessionId(sessionId) {
   const sql = getSql();
   await ensureSchema(sql);
@@ -232,6 +248,7 @@ async function listRecentLogs() {
 module.exports = {
   upsertSubscriber,
   findByCheckoutSessionId,
+  findLatestByEmail,
   logWebhookEvent,
   logStatusCheck,
   listRecentLogs,

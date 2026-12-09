@@ -103,8 +103,23 @@
     root.appendChild(stage);
   }
 
+  function loginEmail() {
+    try { return localStorage.getItem("llama.login_email") || ""; } catch (err) { return ""; }
+  }
+
   function watchIndex(root) {
     var sessionId = read();
+    var email = loginEmail();
+    if (!sessionId && email) {
+      mount(root, {
+        mode: "active",
+        kicker: "Llama Plus active",
+        title: "Your premium tools",
+        sub: "Unlimited plans, live rebooking, and a concierge when the day changes.",
+        manageHref: "/api/portal?email=" + encodeURIComponent(email)
+      });
+      return;
+    }
     if (!sessionId) {
       mount(root, {
         mode: "locked",
