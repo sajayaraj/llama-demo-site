@@ -1,6 +1,9 @@
 {
   "name": "llama-demo-site",
   "private": true,
+  "scripts": {
+    "test": "node test/webhook-signature.js"
+  },
   "description": "Llama Inc. demo landing page with Stripe Checkout and a subscriber webhook.",
   "dependencies": {
     "@neondatabase/serverless": "1.2.2",

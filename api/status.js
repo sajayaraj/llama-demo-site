@@ -21,15 +21,29 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+async function recordStatus(entry) {
+  try {
+    await subscribers.logStatusCheck(entry);
+  } catch (err) {
+    console.error('status log failed', err && err.message ? err.message : err);
+  }
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
+    await recordStatus({ result: 'method not allowed', httpStatus: 405 });
     sendJson(res, 405, { error: 'Method not allowed.' });
     return;
   }
 
   const sessionId = queryParam(req, 'session_id').trim();
   if (!sessionId) {
+    await recordStatus({
+      result: 'missing session_id',
+      error: 'Missing session_id.',
+      httpStatus: 400,
+    });
     sendJson(res, 400, { error: 'Missing session_id.' });
     return;
   }
@@ -37,13 +51,19 @@ module.exports = async function handler(req, res) {
   try {
     const row = await subscribers.findByCheckoutSessionId(sessionId);
     if (row) {
-      sendJson(res, 200, {
+      const body = {
         found: true,
         is_premium: Boolean(row.is_premium),
         plan: row.plan,
         status: row.status,
         email: row.email,
+      };
+      await recordStatus({
+        sessionId,
+        result: `found premium=${body.is_premium} plan=${body.plan || ''} status=${body.status || ''}`,
+        httpStatus: 200,
       });
+      sendJson(res, 200, body);
       return;
     }
 
@@ -53,9 +73,11 @@ module.exports = async function handler(req, res) {
     }
     const stripe = new Stripe(secretKey);
     await stripe.checkout.sessions.retrieve(sessionId);
+    await recordStatus({ sessionId, result: 'pending', httpStatus: 200 });
     sendJson(res, 200, { found: false, pending: true });
   } catch (err) {
     const message = err && err.message ? err.message : 'Unknown error';
+    await recordStatus({ sessionId, result: 'error', error: message, httpStatus: 500 });
     sendJson(res, 500, { error: `Could not check subscription status. ${message}` });
   }
 };

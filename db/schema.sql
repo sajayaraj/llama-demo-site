@@ -17,3 +17,26 @@ CREATE TABLE IF NOT EXISTS subscribers (
 
 CREATE INDEX IF NOT EXISTS subscribers_checkout_session_id_idx
   ON subscribers (checkout_session_id);
+
+-- Every /api/webhook request. Created on first use with the table above.
+CREATE TABLE IF NOT EXISTS webhook_events (
+  id serial PRIMARY KEY,
+  stripe_event_id text UNIQUE,
+  type text,
+  received_at timestamptz DEFAULT now(),
+  status text,
+  error text,
+  object_id text,
+  http_status integer
+);
+
+-- Every /api/status check. Emails stored here are masked.
+CREATE TABLE IF NOT EXISTS api_logs (
+  id serial PRIMARY KEY,
+  created_at timestamptz DEFAULT now(),
+  route text,
+  session_id text,
+  result text,
+  error text,
+  http_status integer
+);
