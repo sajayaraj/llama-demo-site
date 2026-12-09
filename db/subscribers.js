@@ -195,7 +195,7 @@ async function logStatusCheck(entry) {
     VALUES ($1, $2, $3, $4, $5)
     `,
     [
-      '/api/status',
+      entry.route || '/api/status',
       entry.sessionId || null,
       scrub(entry.result),
       scrub(entry.error),

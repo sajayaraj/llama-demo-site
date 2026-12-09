@@ -1,0 +1,140 @@
+const Stripe = require('stripe');
+const subscribers = require('../db/subscribers');
+
+const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/;
+
+function headerValue(req, name) {
+  const value = req.headers[name];
+  if (!value) return '';
+  const first = Array.isArray(value) ? value[0] : value;
+  return String(first).split(',')[0].trim();
+}
+
+function requestOrigin(req) {
+  const host = headerValue(req, 'x-forwarded-host') || headerValue(req, 'host');
+  if (!host) throw new Error('Could not determine the request host.');
+  const proto = headerValue(req, 'x-forwarded-proto') || 'https';
+  return `${proto}://${host}`;
+}
+
+function queryParam(req, name) {
+  if (req.query && req.query[name] != null) {
+    const value = req.query[name];
+    return Array.isArray(value) ? String(value[0]) : String(value);
+  }
+  if (!req.url) return '';
+  try {
+    return new URL(req.url, 'http://localhost').searchParams.get(name) || '';
+  } catch (err) {
+    return '';
+  }
+}
+
+function customerIdOf(session) {
+  const customer = session && session.customer;
+  if (!customer) return '';
+  return typeof customer === 'string' ? customer : customer.id || '';
+}
+
+function portalConfigMissing(err) {
+  const message = (err && err.message) || '';
+  return /configuration/i.test(message) && /portal/i.test(message);
+}
+
+function sendText(res, status, message) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(message);
+}
+
+async function record(entry) {
+  try {
+    await subscribers.logStatusCheck(Object.assign({ route: '/api/portal' }, entry));
+  } catch (err) {
+    console.error('portal log failed', err && err.message ? err.message : err);
+  }
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST');
+    await record({ result: 'method not allowed', httpStatus: 405 });
+    sendText(res, 405, 'Method not allowed.');
+    return;
+  }
+
+  const sessionId = queryParam(req, 'session_id').trim();
+  if (!sessionId) {
+    await record({ result: 'missing session_id', error: 'Missing session_id.', httpStatus: 400 });
+    sendText(res, 400, 'Missing session_id. Open Manage subscription from Llama Plus after you subscribe.');
+    return;
+  }
+  if (!SESSION_ID.test(sessionId)) {
+    await record({
+      sessionId,
+      result: 'invalid session_id',
+      error: 'Checkout session id has the wrong format.',
+      httpStatus: 400,
+    });
+    sendText(res, 400, "That checkout session id doesn't look right.");
+    return;
+  }
+
+  const secretKey = process.env.STRIPE_SECRET_KEY;
+  if (!secretKey) {
+    await record({
+      sessionId,
+      result: 'error',
+      error: 'STRIPE_SECRET_KEY is not set.',
+      httpStatus: 500,
+    });
+    sendText(res, 500, 'Subscriptions are not configured. Set the STRIPE_SECRET_KEY environment variable.');
+    return;
+  }
+
+  try {
+    const stripe = new Stripe(secretKey);
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    const customer = customerIdOf(session);
+    if (!customer) {
+      await record({
+        sessionId,
+        result: 'no customer',
+        error: 'Checkout session has no customer.',
+        httpStatus: 400,
+      });
+      sendText(res, 400, 'This checkout session has no customer yet, so the subscription cannot be managed.');
+      return;
+    }
+
+    const portal = await stripe.billingPortal.sessions.create({
+      customer,
+      return_url: `${requestOrigin(req)}/`,
+    });
+    if (!portal || !portal.url) {
+      throw new Error('Stripe did not return a Customer portal URL.');
+    }
+
+    await record({ sessionId, result: 'redirect', httpStatus: 303 });
+    res.statusCode = 303;
+    res.setHeader('Location', portal.url);
+    res.setHeader('Cache-Control', 'no-store');
+    res.end();
+  } catch (err) {
+    const message = err && err.message ? err.message : 'Unknown error';
+    if (portalConfigMissing(err)) {
+      const friendly = 'The Customer portal must be saved in Dashboard settings in test mode.';
+      await record({ sessionId, result: 'portal not configured', error: message, httpStatus: 500 });
+      sendText(res, 500, friendly);
+      return;
+    }
+    const missing = /no such checkout\.session/i.test(message);
+    const status = missing ? 404 : 500;
+    const friendly = missing
+      ? "We couldn't find that checkout session."
+      : `Could not open the Customer portal. ${message}`;
+    await record({ sessionId, result: 'error', error: message, httpStatus: status });
+    sendText(res, status, friendly);
+  }
+};
