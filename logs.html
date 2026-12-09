@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Llama request logs</title>
+<style>
+  :root {
+    --ink: #102a2e;
+    --muted: #4f6669;
+    --sand: #fbf7f0;
+    --teal: #0f6b62;
+    --teal-dark: #0a4f49;
+    --coral: #e8795a;
+    --line: #e6ded0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    background: var(--sand);
+    line-height: 1.5;
+  }
+  a { color: inherit; }
+  .container { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header { border-bottom: 1px solid var(--line); background: var(--sand); }
+  .nav { display: flex; align-items: center; justify-content: space-between; height: 68px; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; text-decoration: none; }
+  .brand .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--teal); color: #fff; display: grid; place-items: center; font-size: 18px; }
+  .btn {
+    display: inline-block; padding: 8px 16px; border-radius: 999px; font-weight: 600; font-size: 14px;
+    text-decoration: none; border: 2px solid transparent; cursor: pointer; background: var(--teal); color: #fff;
+    font-family: inherit;
+  }
+  .btn:hover { background: var(--teal-dark); }
+  main { padding: 36px 0 64px; }
+  h1 { font-size: clamp(28px, 4vw, 40px); margin: 0 0 8px; letter-spacing: -0.02em; }
+  .intro { color: var(--muted); margin: 0 0 28px; max-width: 640px; }
+  section { margin-bottom: 36px; }
+  h2 { font-size: 22px; margin: 0 0 12px; }
+  .table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+  td.error, td.result { white-space: normal; min-width: 180px; }
+  th { color: var(--muted); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+  tr:last-child td { border-bottom: 0; }
+  .empty { color: var(--muted); margin: 0; }
+  .error-banner { color: #8a2b1a; background: #fff1ec; border: 1px solid #f0c2b6; padding: 12px 14px; border-radius: 12px; }
+  .processed { color: var(--teal); font-weight: 700; }
+  .failed, .bad_signature { color: var(--coral); font-weight: 700; }
+  .ignored { color: var(--muted); font-weight: 700; }
+  footer { background: var(--ink); color: #d7e2e1; padding: 28px 0; font-size: 14px; }
+  footer strong { color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="container nav">
+    <a class="brand" href="/"><span class="logo" aria-hidden="true">🦙</span> Llama</a>
+    <button class="btn" id="refresh" type="button">Refresh</button>
+  </div>
+</header>
+<main>
+  <div class="container">
+    <h1>Request logs</h1>
+    <p class="intro">Latest webhook events and status checks, newest first. Emails are masked. Secrets are not shown.</p>
+    <p class="error-banner" id="load-error" hidden></p>
+
+    <section>
+      <h2>Webhook events</h2>
+      <div id="webhook-empty" class="empty" hidden>No webhook events yet.</div>
+      <div class="table-wrap" id="webhook-wrap" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th>Received</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th>Object</th>
+              <th>HTTP</th>
+              <th>Event id</th>
+              <th>Error</th>
+            </tr>
+          </thead>
+          <tbody id="webhook-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Status checks</h2>
+      <div id="status-empty" class="empty" hidden>No status checks yet.</div>
+      <div class="table-wrap" id="status-wrap" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Session</th>
+              <th>Result</th>
+              <th>HTTP</th>
+              <th>Error</th>
+            </tr>
+          </thead>
+          <tbody id="status-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+<footer>
+  <div class="container"><strong>Llama Inc.</strong> · Request logs for the demo</div>
+</footer>
+<script>
+  var refreshButton = document.getElementById("refresh");
+
+  function mask(value) {
+    return String(value == null ? "" : value)
+      .replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted]")
+      .replace(/sk_(?:test|live)_[A-Za-z0-9]+/g, "sk_[redacted]")
+      .replace(/whsec_[A-Za-z0-9]+/g, "whsec_[redacted]")
+      .replace(/([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, "$1***@$2");
+  }
+
+  function formatTime(value) {
+    if (!value) return "";
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return mask(value);
+    return date.toLocaleString();
+  }
+
+  function cell(text, className) {
+    var td = document.createElement("td");
+    if (className) td.className = className;
+    td.textContent = text == null ? "" : String(text);
+    return td;
+  }
+
+  function fill(bodyId, wrapId, emptyId, rows, build) {
+    var body = document.getElementById(bodyId);
+    var wrap = document.getElementById(wrapId);
+    var empty = document.getElementById(emptyId);
+    body.textContent = "";
+    var list = rows || [];
+    wrap.hidden = list.length === 0;
+    empty.hidden = list.length !== 0;
+    list.forEach(function (row) {
+      body.appendChild(build(row));
+    });
+  }
+
+  function render(data) {
+    document.getElementById("load-error").hidden = true;
+    fill("webhook-rows", "webhook-wrap", "webhook-empty", data.webhook_events, function (row) {
+      var tr = document.createElement("tr");
+      tr.appendChild(cell(formatTime(row.received_at)));
+      tr.appendChild(cell(mask(row.type)));
+      tr.appendChild(cell(row.status, row.status || ""));
+      tr.appendChild(cell(mask(row.object_id)));
+      tr.appendChild(cell(row.http_status));
+      tr.appendChild(cell(mask(row.stripe_event_id)));
+      tr.appendChild(cell(mask(row.error), "error"));
+      return tr;
+    });
+    fill("status-rows", "status-wrap", "status-empty", data.api_logs, function (row) {
+      var tr = document.createElement("tr");
+      tr.appendChild(cell(formatTime(row.created_at)));
+      tr.appendChild(cell(mask(row.session_id)));
+      tr.appendChild(cell(mask(row.result), "result"));
+      tr.appendChild(cell(row.http_status));
+      tr.appendChild(cell(mask(row.error), "error"));
+      return tr;
+    });
+  }
+
+  function showError(message) {
+    var banner = document.getElementById("load-error");
+    banner.hidden = false;
+    banner.textContent = message;
+  }
+
+  function load() {
+    refreshButton.disabled = true;
+    fetch("/api/logs", { cache: "no-store" })
+      .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+      .then(function (result) {
+        if (!result.ok) throw new Error((result.data && result.data.error) || "Could not load logs.");
+        render(result.data || {});
+      })
+      .catch(function (err) {
+        showError(err && err.message ? err.message : "Could not load logs.");
+      })
+      .then(function () {
+        refreshButton.disabled = false;
+      });
+  }
+
+  refreshButton.addEventListener("click", load);
+  load();
+</script>
+</body>
+</html>

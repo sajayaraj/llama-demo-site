@@ -138,7 +138,101 @@ async function findByCheckoutSessionId(sessionId) {
   return rows[0] || null;
 }
 
+function scrub(value) {
+  if (value == null || value === '') return null;
+  return String(value)
+    .replace(/postgres(?:ql)?:\/\/\S+/gi, '[redacted]')
+    .replace(/sk_(?:test|live)_[A-Za-z0-9]+/g, 'sk_[redacted]')
+    .replace(/whsec_[A-Za-z0-9]+/g, 'whsec_[redacted]')
+    .replace(
+      /([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g,
+      '$1***@$2'
+    )
+    .slice(0, 500);
+}
+
+function scrubRow(row) {
+  const copy = Object.assign({}, row);
+  ['error', 'result', 'type', 'object_id', 'session_id'].forEach((key) => {
+    if (copy[key] != null) copy[key] = scrub(copy[key]);
+  });
+  return copy;
+}
+
+async function logWebhookEvent(entry) {
+  const sql = getSql();
+  await ensureSchema(sql);
+  await sql.query(
+    `
+    INSERT INTO webhook_events (
+      stripe_event_id, type, status, error, object_id, http_status
+    ) VALUES ($1, $2, $3, $4, $5, $6)
+    ON CONFLICT (stripe_event_id) DO UPDATE SET
+      type = EXCLUDED.type,
+      status = EXCLUDED.status,
+      error = EXCLUDED.error,
+      object_id = EXCLUDED.object_id,
+      http_status = EXCLUDED.http_status,
+      received_at = now()
+    `,
+    [
+      entry.stripeEventId || null,
+      entry.type || null,
+      entry.status,
+      scrub(entry.error),
+      entry.objectId || null,
+      entry.httpStatus,
+    ]
+  );
+}
+
+async function logStatusCheck(entry) {
+  const sql = getSql();
+  await ensureSchema(sql);
+  await sql.query(
+    `
+    INSERT INTO api_logs (route, session_id, result, error, http_status)
+    VALUES ($1, $2, $3, $4, $5)
+    `,
+    [
+      '/api/status',
+      entry.sessionId || null,
+      scrub(entry.result),
+      scrub(entry.error),
+      entry.httpStatus,
+    ]
+  );
+}
+
+async function listRecentLogs() {
+  const sql = getSql();
+  await ensureSchema(sql);
+  const webhookEvents = await sql.query(
+    `
+    SELECT id, stripe_event_id, type, received_at, status, error, object_id, http_status
+    FROM webhook_events
+    ORDER BY received_at DESC, id DESC
+    LIMIT 50
+    `
+  );
+  const apiLogs = await sql.query(
+    `
+    SELECT id, created_at, route, session_id, result, error, http_status
+    FROM api_logs
+    ORDER BY created_at DESC, id DESC
+    LIMIT 50
+    `
+  );
+  return {
+    webhook_events: webhookEvents.map(scrubRow),
+    api_logs: apiLogs.map(scrubRow),
+  };
+}
+
 module.exports = {
   upsertSubscriber,
   findByCheckoutSessionId,
+  logWebhookEvent,
+  logStatusCheck,
+  listRecentLogs,
 };

@@ -3,11 +3,11 @@ const subscribers = require('../db/subscribers');
 
 const PREMIUM_STATUSES = new Set(['trialing', 'active']);
 
-function headerValue(req, name) {
-  const value = req.headers && req.headers[name];
+function stripeSignature(req) {
+  const value = req.headers && req.headers['stripe-signature'];
   if (!value) return '';
-  const first = Array.isArray(value) ? value[0] : value;
-  return String(first).split(',')[0].trim();
+  // Stripe-Signature is "t=...,v1=...,v0=...". Keep every comma-separated part.
+  return Array.isArray(value) ? value.join(',') : String(value);
 }
 
 function sendJson(res, status, body) {
@@ -110,6 +110,37 @@ async function onPaymentFailed(invoice) {
   });
 }
 
+const HANDLED_EVENTS = new Set([
+  'checkout.session.completed',
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+  'invoice.payment_failed',
+]);
+
+function objectIdFromEvent(event) {
+  const object = event && event.data && event.data.object;
+  return object && object.id ? object.id : null;
+}
+
+function peekUnsigned(payload) {
+  try {
+    const text = !payload ? '' : Buffer.isBuffer(payload) ? payload.toString('utf8') : String(payload);
+    const json = JSON.parse(text);
+    return { type: json.type || null, objectId: objectIdFromEvent(json) };
+  } catch (err) {
+    return { type: null, objectId: null };
+  }
+}
+
+async function recordWebhook(entry) {
+  try {
+    await subscribers.logWebhookEvent(entry);
+  } catch (err) {
+    console.error('webhook log failed', err && err.message ? err.message : err);
+  }
+}
+
 async function handleEvent(stripe, event) {
   const object = event.data && event.data.object;
   switch (event.type) {
@@ -132,43 +163,80 @@ async function handleEvent(stripe, event) {
 async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
+    await recordWebhook({ status: 'ignored', error: 'Method not allowed.', httpStatus: 405 });
     sendJson(res, 405, { error: 'Method not allowed.' });
     return;
   }
 
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!webhookSecret) {
+    await recordWebhook({
+      status: 'failed',
+      error: 'STRIPE_WEBHOOK_SECRET is not set.',
+      httpStatus: 500,
+    });
     sendJson(res, 500, { error: 'Webhook is not configured. Set STRIPE_WEBHOOK_SECRET.' });
     return;
   }
 
   const secretKey = process.env.STRIPE_SECRET_KEY;
   if (!secretKey) {
+    await recordWebhook({
+      status: 'failed',
+      error: 'STRIPE_SECRET_KEY is not set.',
+      httpStatus: 500,
+    });
     sendJson(res, 500, { error: 'Checkout is not configured. Set STRIPE_SECRET_KEY.' });
     return;
   }
 
+  let payload = null;
   let event;
   try {
-    const payload = await rawBody(req);
-    const signature = headerValue(req, 'stripe-signature');
+    payload = await rawBody(req);
+    const signature = stripeSignature(req);
     const stripe = new Stripe(secretKey);
     event = stripe.webhooks.constructEvent(payload, signature, webhookSecret);
   } catch (err) {
     const message = err && err.message ? err.message : 'Invalid signature.';
+    const peeked = peekUnsigned(payload);
+    await recordWebhook({
+      stripeEventId: null,
+      type: peeked.type,
+      status: 'bad_signature',
+      error: message,
+      objectId: peeked.objectId,
+      httpStatus: 400,
+    });
     sendJson(res, 400, { error: `Invalid signature. ${message}` });
     return;
   }
 
   console.log('stripe webhook', event.type);
+  const objectId = objectIdFromEvent(event);
 
   try {
     const stripe = new Stripe(secretKey);
     await handleEvent(stripe, event);
+    await recordWebhook({
+      stripeEventId: event.id || null,
+      type: event.type,
+      status: HANDLED_EVENTS.has(event.type) ? 'processed' : 'ignored',
+      objectId,
+      httpStatus: 200,
+    });
     sendJson(res, 200, { received: true });
   } catch (err) {
     const message = err && err.message ? err.message : 'Unknown error';
     console.error('stripe webhook failed', event.type, message);
+    await recordWebhook({
+      stripeEventId: event.id || null,
+      type: event.type,
+      status: 'failed',
+      error: message,
+      objectId,
+      httpStatus: 500,
+    });
     sendJson(res, 500, { error: `Could not record the subscription. ${message}` });
   }
 }

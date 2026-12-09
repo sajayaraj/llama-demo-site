@@ -20,7 +20,7 @@ Do not commit the secret key. Opening the site as static files (or on GitHub Pag
 
 After payment, Stripe calls `/api/webhook`, which records the subscriber in Postgres and sets `is_premium` when the subscription is `trialing` or `active`. `success.html` polls `/api/status` until premium is unlocked.
 
-1. In the Vercel project, open **Storage**, create a **Neon Postgres** database, and connect it to this project. A default connection sets `DATABASE_URL`. This project's Neon integration uses the `STORAGE` prefix, so the connection string is `STORAGE_URL`. The app reads `DATABASE_URL`, then `STORAGE_URL`. The `subscribers` table is created on first use (`db/schema.sql`).
+1. In the Vercel project, open **Storage**, create a **Neon Postgres** database, and connect it to this project. A default connection sets `DATABASE_URL`. This project's Neon integration uses the `STORAGE` prefix, so the connection string is `STORAGE_URL`. The app reads `DATABASE_URL`, then `STORAGE_URL`. `subscribers`, `webhook_events`, and `api_logs` are created on first use (`db/schema.sql`). You do not need to run that file by hand.
 2. In the Stripe Dashboard, open **Developers → Webhooks → Add endpoint**. Set the endpoint URL to `https://llama-demo-site.vercel.app/api/webhook` and select these events:
    - `checkout.session.completed`
    - `customer.subscription.created`
@@ -34,3 +34,7 @@ To test locally, forward events at the Stripe CLI (use the `whsec_...` secret it
 ```
 stripe listen --forward-to localhost:3000/api/webhook
 ```
+
+## Request logs
+
+Every `/api/webhook` request is stored in `webhook_events` (`processed`, `ignored`, `failed`, or `bad_signature`). Every `/api/status` check is stored in `api_logs` with the session id, result, and error. Open `/logs.html` or `GET /api/logs` for the latest 50 of each, newest first. Emails are masked (`s***@example.com`). Secrets are not stored. A logging failure does not change the webhook's signature response.
