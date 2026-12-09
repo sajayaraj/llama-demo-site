@@ -262,6 +262,7 @@
             <span class="price" id="plus-price" data-price="plus.monthly"></span>
             <span class="period" id="plus-period">/ month</span>
           </div>
+          <div class="alt-price" id="plus-fx" hidden></div>
           <ul>
             <li>Unlimited AI itineraries</li>
             <li>Live re-planning when plans change</li>
@@ -303,15 +304,60 @@
   var plusPeriod = document.getElementById("plus-period");
   var planButtons = document.querySelectorAll(".billing-toggle [data-plan]");
 
+  var quote = {
+    currency: "USD",
+    approximate: false,
+    monthly: 89,
+    yearly: 800
+  };
+
+  function pageCountry() {
+    var raw = (new URLSearchParams(location.search).get("country") || "").trim().toUpperCase();
+    return /^[A-Z]{2}$/.test(raw) ? raw : "";
+  }
+
+  function formatAmount(amount, currency) {
+    var locale = currency === "EUR" ? "fr-FR" : "en-US";
+    try {
+      return new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency: currency,
+        maximumFractionDigits: 0
+      }).format(amount);
+    } catch (err) {
+      return currency === "EUR" ? amount + " €" : "$" + amount;
+    }
+  }
+
+  function amountText(plan) {
+    var amount = plan === "yearly" ? quote.yearly : quote.monthly;
+    return formatAmount(amount, quote.currency);
+  }
+
   function applyPlan(plan) {
     var yearly = plan === "yearly";
-    if (plusPrice) plusPrice.textContent = yearly ? PRICING.plus.yearly : PRICING.plus.monthly;
+    var selected = yearly ? "yearly" : "monthly";
+    if (plusPrice) plusPrice.textContent = amountText(selected);
     if (plusPeriod) plusPeriod.textContent = yearly ? "/ year" : "/ month";
+    var fx = document.getElementById("plus-fx");
+    if (fx) {
+      if (quote.approximate && quote.currency === "EUR") {
+        fx.hidden = false;
+        fx.textContent = "about " + amountText(selected) + ", final price shown at checkout in your currency";
+      } else {
+        fx.hidden = true;
+        fx.textContent = "";
+      }
+    }
     planButtons.forEach(function (btn) {
-      btn.setAttribute("aria-pressed", btn.getAttribute("data-plan") === (yearly ? "yearly" : "monthly") ? "true" : "false");
+      var buttonPlan = btn.getAttribute("data-plan") === "yearly" ? "yearly" : "monthly";
+      btn.setAttribute("aria-pressed", buttonPlan === selected ? "true" : "false");
+      btn.textContent = (buttonPlan === "yearly" ? "Yearly" : "Monthly") + " · " + amountText(buttonPlan);
     });
     if (url) {
-      var href = url + (url.indexOf("?") === -1 ? "?" : "&") + "plan=" + (yearly ? "yearly" : "monthly");
+      var href = url + (url.indexOf("?") === -1 ? "?" : "&") + "plan=" + selected;
+      var country = pageCountry();
+      if (country) href += "&country=" + country;
       links.forEach(function (a) { a.href = href; });
     }
   }
@@ -326,15 +372,28 @@
     document.getElementById("placeholder-note").classList.add("show");
   }
 
+  var selectedPlan = "monthly";
   planButtons.forEach(function (btn) {
     var plan = btn.getAttribute("data-plan") === "yearly" ? "yearly" : "monthly";
-    var amount = plan === "yearly" ? PRICING.plus.yearly : PRICING.plus.monthly;
-    btn.textContent = (plan === "yearly" ? "Yearly" : "Monthly") + " · " + amount;
     btn.addEventListener("click", function () {
+      selectedPlan = plan;
       applyPlan(plan);
     });
   });
-  applyPlan("monthly");
+  applyPlan(selectedPlan);
+
+  var priceUrl = "/api/price" + (pageCountry() ? "?country=" + pageCountry() : "");
+  fetch(priceUrl, { cache: "no-store" })
+    .then(function (res) { if (!res.ok) throw new Error("price"); return res.json(); })
+    .then(function (data) {
+      if (!data || !data.monthly || !data.yearly || data.monthly.amount == null || data.yearly.amount == null) return;
+      quote.currency = data.currency === "EUR" ? "EUR" : "USD";
+      quote.approximate = !!data.approximate;
+      quote.monthly = data.monthly.amount;
+      quote.yearly = data.yearly.amount;
+      applyPlan(selectedPlan);
+    })
+    .catch(function () {});
 </script>
 <script src="premium.js"></script>
 <script src="login.js"></script>
