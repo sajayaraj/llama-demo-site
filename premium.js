@@ -63,6 +63,13 @@
     title.appendChild(document.createTextNode(opts.title || "Llama Plus"));
     head.appendChild(title);
     if (opts.sub) head.appendChild(el("p", null, opts.sub));
+    if (!locked && opts.manageHref) {
+      var manage = el("p", "plus-manage");
+      var link = el("a", null, "Manage subscription");
+      link.href = opts.manageHref;
+      manage.appendChild(link);
+      head.appendChild(manage);
+    }
 
     var stage = el("div", "plus-stage" + (locked ? " is-locked" : "") + (opts.animate ? " is-celebrate" : ""));
     var grid = el("div", "plus-grid");
@@ -116,7 +123,8 @@
             mode: "active",
             kicker: "Llama Plus active",
             title: "Your premium tools",
-            sub: "Unlimited plans, live rebooking, and a concierge when the day changes."
+            sub: "Unlimited plans, live rebooking, and a concierge when the day changes.",
+            manageHref: "/api/portal?session_id=" + encodeURIComponent(sessionId)
           });
           return;
         }
