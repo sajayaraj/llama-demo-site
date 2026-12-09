@@ -4,12 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Welcome to Llama Plus</title>
+<title>You're all set — Llama Plus</title>
+<link rel="stylesheet" href="premium.css">
 <style>
   :root {
     --ink: #102a2e;
     --muted: #4f6669;
     --sand: #fbf7f0;
+    --card: #ffffff;
     --teal: #0f6b62;
     --teal-dark: #0a4f49;
     --coral: #e8795a;
@@ -24,37 +26,31 @@
     line-height: 1.55;
   }
   a { color: inherit; }
+  [hidden] { display: none !important; }
   .container { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
-
   header { border-bottom: 1px solid var(--line); background: var(--sand); }
   .nav { display: flex; align-items: center; justify-content: space-between; height: 68px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; text-decoration: none; }
   .brand .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--teal); color: #fff; display: grid; place-items: center; font-size: 18px; }
-
   .btn {
     display: inline-block; padding: 13px 22px; border-radius: 999px; font-weight: 600; font-size: 16px;
     text-decoration: none; border: 2px solid transparent; cursor: pointer; text-align: center;
   }
   .btn-primary { background: var(--teal); color: #fff; }
   .btn-primary:hover { background: var(--teal-dark); }
-
-  .hero { padding: 84px 0 72px; text-align: center; }
-  .eyebrow {
-    display: inline-block; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
-    color: var(--teal); background: #e2f0ed; padding: 6px 14px; border-radius: 999px; margin-bottom: 20px;
-  }
-  .hero h1 { font-size: clamp(36px, 6vw, 56px); line-height: 1.08; margin: 0 0 18px; letter-spacing: -0.02em; }
-  .hero h1 em { font-style: normal; color: var(--coral); }
-  .hero p { font-size: clamp(17px, 2vw, 21px); color: var(--muted); max-width: 560px; margin: 0 auto 12px; }
-  .hero .status-detail { font-size: 16px; min-height: 1.4em; margin-bottom: 28px; }
-  .hero .unlocked { color: var(--ink); font-weight: 600; }
-
+  .status { padding: 72px 0 28px; text-align: center; }
+  .status h1 { font-size: clamp(36px, 6vw, 56px); line-height: 1.08; margin: 0 0 14px; letter-spacing: -0.02em; }
+  .status h1 em { font-style: normal; color: var(--coral); }
+  .status .lead { font-size: clamp(17px, 2vw, 20px); color: var(--muted); max-width: 560px; margin: 0 auto 28px; }
+  .status-actions { display: flex; gap: 16px; justify-content: center; align-items: center; flex-wrap: wrap; }
+  .text-link { color: var(--teal); font-weight: 600; }
+  #plus-reveal { background: #fff; border-bottom: 0; }
+  #plus-reveal[hidden] { display: none; }
   footer { background: var(--ink); color: #d7e2e1; padding: 36px 0; font-size: 14px; }
   .footer-inner { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: center; }
   footer strong { color: #fff; }
-
   @media (max-width: 760px) {
-    .hero { padding: 56px 0 48px; }
+    .status { padding: 48px 0 12px; }
   }
 </style>
 </head>
@@ -67,14 +63,24 @@
 </header>
 
 <main>
-  <section class="hero">
+  <section class="status">
     <div class="container">
-      <span class="eyebrow" id="status-eyebrow">Activating</span>
-      <h1>Welcome to <em>Llama Plus</em></h1>
-      <p id="status-line" aria-live="polite">Activating your Llama Plus…</p>
-      <p class="status-detail" id="status-detail"></p>
-      <a class="btn btn-primary" href="/">Back to Llama</a>
+      <div class="setup-state" id="setup-state">
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="setup-line">Setting up Llama Plus…</p>
+      </div>
+      <div id="result-state" hidden>
+        <h1 id="result-title" aria-live="polite"></h1>
+        <p class="lead" id="result-copy"></p>
+        <div class="status-actions">
+          <a class="btn btn-primary" id="open-plus" href="/#llama-plus" hidden>Open Llama Plus</a>
+          <a class="text-link" href="/">Back home</a>
+        </div>
+      </div>
     </div>
+  </section>
+  <section class="plus-area" id="plus-reveal" hidden>
+    <div class="container" id="plus-reveal-root"></div>
   </section>
 </main>
 
@@ -85,61 +91,106 @@
   </div>
 </footer>
 
+<script src="premium.js"></script>
 <script>
-  var statusLine = document.getElementById("status-line");
-  var statusDetail = document.getElementById("status-detail");
-  var statusEyebrow = document.getElementById("status-eyebrow");
+  var setupState = document.getElementById("setup-state");
+  var resultState = document.getElementById("result-state");
+  var resultTitle = document.getElementById("result-title");
+  var resultCopy = document.getElementById("result-copy");
+  var openPlus = document.getElementById("open-plus");
+  var reveal = document.getElementById("plus-reveal");
   var sessionId = new URLSearchParams(location.search).get("session_id");
   var started = Date.now();
-  var limitMs = 20000;
+  var setupMs = 20000;
+  var quietMs = 10000;
+  var quietForMs = 3 * 60 * 1000;
+  var mode = "setup";
+  var quietStarted = 0;
 
-  function planLabel(plan) {
-    if (plan === "yearly") return "Yearly";
-    if (plan === "monthly") return "Monthly";
-    return "Llama Plus";
+  if (sessionId) LlamaPlus.remember(sessionId);
+
+  function showHappy(data) {
+    if (mode === "happy") return;
+    mode = "happy";
+    setupState.hidden = true;
+    resultState.hidden = false;
+    resultTitle.textContent = "You're all set";
+    var planName = data && data.plan === "yearly" ? "yearly" : data && data.plan === "monthly" ? "monthly" : "";
+    var welcome = "Welcome to Llama Plus. Your trip tools are ready.";
+    if (data && data.status === "trialing") {
+      welcome = "Welcome to Llama Plus. Your 2-day free trial" + (planName ? " on the " + planName + " plan" : "") + " has started.";
+    } else if (planName) {
+      welcome = "Welcome to Llama Plus. Your " + planName + " plan is ready.";
+    }
+    resultCopy.textContent = welcome;
+    openPlus.hidden = false;
+    reveal.hidden = false;
+    LlamaPlus.mount(document.getElementById("plus-reveal-root"), {
+      mode: "active",
+      animate: true,
+      kicker: "Just unlocked",
+      title: "Llama Plus",
+      sub: "Five tools for the trip you are about to take."
+    });
   }
 
-  function showUnlocked(data) {
-    statusEyebrow.textContent = "Premium unlocked";
-    statusLine.textContent = "Premium unlocked ✓";
-    statusLine.className = "unlocked";
-    var detail = planLabel(data.plan) + " plan";
-    if (data.status === "trialing") detail += " · 2-day free trial";
-    statusDetail.textContent = detail;
+  function showDelayed() {
+    if (mode === "happy" || mode === "delayed") return;
+    mode = "delayed";
+    quietStarted = Date.now();
+    setupState.hidden = true;
+    resultState.hidden = false;
+    resultTitle.textContent = "You're all set for now";
+    resultCopy.textContent = "We'll send you a confirmation email as soon as your premium features are unlocked.";
+    openPlus.hidden = true;
+    reveal.hidden = true;
   }
 
-  function showProcessing() {
-    statusEyebrow.textContent = "Still processing";
-    statusLine.textContent = "Still processing your subscription.";
-    statusLine.className = "";
-    statusDetail.textContent = "Premium will show here once Stripe finishes. You can refresh this page.";
-  }
-
-  function poll() {
-    var elapsed = Date.now() - started;
-    if (elapsed >= limitMs) {
-      showProcessing();
+  function schedule() {
+    if (mode === "happy") return;
+    if (mode === "delayed") {
+      if (Date.now() - quietStarted >= quietForMs) return;
+      setTimeout(tick, quietMs);
       return;
     }
+    if (Date.now() - started >= setupMs) {
+      showDelayed();
+      setTimeout(tick, quietMs);
+      return;
+    }
+    setTimeout(tick, 2000);
+  }
+
+  function tick() {
+    if (mode === "happy") return;
+    if (mode === "setup" && Date.now() - started >= setupMs) showDelayed();
+    if (mode === "delayed" && Date.now() - quietStarted >= quietForMs) return;
+    if (!sessionId) {
+      showDelayed();
+      return;
+    }
+
     fetch("/api/status?session_id=" + encodeURIComponent(sessionId), { cache: "no-store" })
-      .then(function (res) { return res.json(); })
+      .then(function (res) {
+        if (!res.ok) throw new Error("status");
+        return res.json();
+      })
       .then(function (data) {
+        if (data && data.error) throw new Error("status");
         if (data && data.is_premium) {
-          showUnlocked(data);
+          showHappy(data);
           return;
         }
-        setTimeout(poll, 2000);
+        schedule();
       })
       .catch(function () {
-        setTimeout(poll, 2000);
+        showDelayed();
+        schedule();
       });
   }
 
-  if (!sessionId) {
-    showProcessing();
-  } else {
-    poll();
-  }
+  if (!sessionId) showDelayed();
+  else tick();
 </script>
 
 </body>

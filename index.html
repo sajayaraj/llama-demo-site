@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Llama — Your AI travel planner</title>
+<link rel="stylesheet" href="premium.css">
 
 <!--
   ===================================================================
@@ -156,6 +157,7 @@
     <a class="brand" href="#"><span class="logo" aria-hidden="true">🦙</span> Llama</a>
     <nav class="nav-links">
       <a class="hide-sm" href="#features">Features</a>
+      <a class="hide-sm" href="#llama-plus">Plus</a>
       <a class="hide-sm" href="#pricing">Pricing</a>
       <a class="btn btn-primary btn-small subscribe-link" href="#">Get Llama Plus</a>
     </nav>
@@ -200,6 +202,10 @@
         </div>
       </div>
     </div>
+  </section>
+
+  <section class="plus-area" id="llama-plus" aria-labelledby="llama-plus-title">
+    <div class="container" id="llama-plus-root"></div>
   </section>
 
   <!-- Pricing -->
@@ -313,6 +319,10 @@
     });
   });
   applyPlan("monthly");
+</script>
+<script src="premium.js"></script>
+<script>
+  LlamaPlus.watchIndex(document.getElementById("llama-plus-root"));
 </script>
 </body>
 </html>
