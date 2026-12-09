@@ -4,7 +4,7 @@ Static demo landing page for Llama Inc., a fictional AI travel planner.
 
 The **Subscribe** buttons go to `/api/checkout?plan=monthly` (Llama Plus at $89/month) or `/api/checkout?plan=yearly` ($800/year). Both plans include a 2-day free trial. Monthly uses price `price_1UkSHBBuLl8i1vUwA0AnMbgF`. Yearly lists the active prices on product `prod_Vm5tQx9cE0Z88W` and uses the one that recurs yearly, or that product's default price if none do. After payment, Stripe sends the visitor to `success.html`.
 
-In test mode, add `country=FR` to preview Adaptive Pricing, for example `/api/checkout?plan=yearly&country=FR`.
+In test mode, a two-letter `country` code previews Adaptive Pricing in that currency, for example [monthly in France](https://llama-demo-site.vercel.app/api/checkout?plan=monthly&country=FR) and [yearly in France](https://llama-demo-site.vercel.app/api/checkout?plan=yearly&country=FR). Live keys ignore the parameter.
 
 ## Deploy on Vercel (Hobby)
 
