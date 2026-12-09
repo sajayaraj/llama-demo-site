@@ -73,12 +73,13 @@ async function priceForPlan(stripe, plan) {
   throw new Error('No yearly price found for Llama Plus.');
 }
 
-// Stripe test mode treats test+location_CC@example.com as a customer in that country.
+// Test-mode Adaptive Pricing location. https://docs.stripe.com/payments/currencies/localize-prices/adaptive-pricing
+// The address is a normal customer email, so the webhook can store it on subscribers.
 function testLocationEmail(req, secretKey) {
   if (!String(secretKey).startsWith('sk_test_')) return null;
-  const country = countryParam(req);
-  if (!/^[A-Za-z]{2}$/.test(country)) return null;
-  return `test+location_${country.toUpperCase()}@example.com`;
+  const country = countryParam(req).trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(country)) return null;
+  return `test+location_${country}@example.com`;
 }
 
 module.exports = async function handler(req, res) {
