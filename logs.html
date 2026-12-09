@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Llama request logs</title>
+<link rel="stylesheet" href="login.css">
 <style>
   :root {
     --ink: #102a2e;
@@ -35,6 +36,10 @@
     font-family: inherit;
   }
   .btn:hover { background: var(--teal-dark); }
+  a.btn:link, a.btn:visited, a.btn:hover, a.btn:focus, a.btn:active,
+  button.btn, button.btn:hover, button.btn:focus { color: #fff; }
+  a.btn:focus-visible, button.btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .nav-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: flex-end; }
   main { padding: 36px 0 64px; }
   h1 { font-size: clamp(28px, 4vw, 40px); margin: 0 0 8px; letter-spacing: -0.02em; }
   .intro { color: var(--muted); margin: 0 0 28px; max-width: 640px; }
@@ -59,7 +64,11 @@
 <header>
   <div class="container nav">
     <a class="brand" href="/"><span class="logo" aria-hidden="true">🦙</span> Llama</a>
-    <button class="btn" id="refresh" type="button">Refresh</button>
+    <div class="nav-actions">
+      <span data-login-slot></span>
+      <a class="btn" href="/#pricing">Get Llama Plus</a>
+      <button class="btn" id="refresh" type="button">Refresh</button>
+    </div>
   </div>
 </header>
 <main>
@@ -112,6 +121,7 @@
 <footer>
   <div class="container"><strong>Llama Inc.</strong> · Request logs for the demo</div>
 </footer>
+<script src="login.js"></script>
 <script>
   var refreshButton = document.getElementById("refresh");
 

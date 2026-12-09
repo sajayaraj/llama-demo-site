@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Llama — Your AI travel planner</title>
 <link rel="stylesheet" href="premium.css">
+<link rel="stylesheet" href="login.css">
 
 <!--
   ===================================================================
@@ -58,10 +59,10 @@
 
   /* Nav */
   header { border-bottom: 1px solid var(--line); background: var(--sand); position: sticky; top: 0; z-index: 10; }
-  .nav { display: flex; align-items: center; justify-content: space-between; height: 68px; }
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 68px; height: auto; padding: 10px 0; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; text-decoration: none; }
   .brand .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--teal); color: #fff; display: grid; place-items: center; font-size: 18px; }
-  .nav-links { display: flex; gap: 28px; align-items: center; font-size: 15px; }
+  .nav-links { display: flex; gap: 18px; align-items: center; font-size: 15px; flex-wrap: wrap; justify-content: flex-end; }
   .nav-links a { text-decoration: none; color: var(--muted); }
   .nav-links a:hover { color: var(--ink); }
 
@@ -73,6 +74,20 @@
   }
   .btn-primary { background: var(--teal); color: #fff; }
   .btn-primary:hover { background: var(--teal-dark); }
+  a.btn-primary:link,
+  a.btn-primary:visited,
+  a.btn-primary:hover,
+  a.btn-primary:focus,
+  a.btn-primary:active,
+  .nav-links a.btn-primary,
+  .nav-links a.btn-primary:link,
+  .nav-links a.btn-primary:visited,
+  .nav-links a.btn-primary:hover,
+  .nav-links a.btn-primary:focus,
+  .nav-links a.btn-primary:active {
+    color: #fff;
+  }
+  a.btn-primary:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
   .btn-outline { border-color: var(--teal); color: var(--teal); background: transparent; }
   .btn-outline:hover { background: #e6f2f0; }
   .btn-light { background: #fff; color: var(--teal-dark); }
@@ -159,6 +174,7 @@
       <a class="hide-sm" href="#features">Features</a>
       <a class="hide-sm" href="#llama-plus">Plus</a>
       <a class="hide-sm" href="#pricing">Pricing</a>
+      <span data-login-slot></span>
       <a class="btn btn-primary btn-small subscribe-link" href="#">Get Llama Plus</a>
     </nav>
   </div>
@@ -321,6 +337,7 @@
   applyPlan("monthly");
 </script>
 <script src="premium.js"></script>
+<script src="login.js"></script>
 <script>
   LlamaPlus.watchIndex(document.getElementById("llama-plus-root"));
 </script>

@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex">
 <title>You're all set — Llama Plus</title>
 <link rel="stylesheet" href="premium.css">
+<link rel="stylesheet" href="login.css">
 <style>
   :root {
     --ink: #102a2e;
@@ -38,6 +39,15 @@
   }
   .btn-primary { background: var(--teal); color: #fff; }
   .btn-primary:hover { background: var(--teal-dark); }
+  a.btn-primary:link,
+  a.btn-primary:visited,
+  a.btn-primary:hover,
+  a.btn-primary:focus,
+  a.btn-primary:active {
+    color: #fff;
+  }
+  a.btn-primary:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .nav-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: flex-end; }
   .status { padding: 72px 0 28px; text-align: center; }
   .status h1 { font-size: clamp(36px, 6vw, 56px); line-height: 1.08; margin: 0 0 14px; letter-spacing: -0.02em; }
   .status h1 em { font-style: normal; color: var(--coral); }
@@ -59,6 +69,10 @@
 <header>
   <div class="container nav">
     <a class="brand" href="/"><span class="logo" aria-hidden="true">🦙</span> Llama</a>
+    <div class="nav-actions">
+      <span data-login-slot></span>
+      <a class="btn btn-primary btn-small" href="/#pricing">Get Llama Plus</a>
+    </div>
   </div>
 </header>
 
@@ -93,6 +107,7 @@
 </footer>
 
 <script src="premium.js"></script>
+<script src="login.js"></script>
 <script>
   var setupState = document.getElementById("setup-state");
   var resultState = document.getElementById("result-state");
@@ -110,6 +125,7 @@
   var quietStarted = 0;
 
   if (sessionId) LlamaPlus.remember(sessionId);
+  if (window.LlamaAccount) LlamaAccount.refresh();
 
   function showHappy(data) {
     if (mode === "happy") return;
@@ -183,6 +199,7 @@
         return res.json();
       })
       .then(function (data) {
+        if (data && data.email && window.LlamaAccount) LlamaAccount.rememberEmail(data.email);
         if (data && data.error) throw new Error("status");
         if (data && data.is_premium) {
           showHappy(data);
