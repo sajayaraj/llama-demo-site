@@ -1,4 +1,5 @@
 const subscribers = require('../db/subscribers');
+const auth = require('../lib/auth');
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const WINDOW_MS = 10 * 60 * 1000;
@@ -54,7 +55,6 @@ module.exports = async function handler(req, res) {
     sendJson(res, 405, { error: 'Method not allowed.' });
     return;
   }
-
   if (rateLimited(clientIp(req))) {
     await record({ result: 'rate limited', error: 'Too many sign-in attempts.', httpStatus: 429 });
     sendJson(res, 429, { error: 'Too many sign-in attempts. Please wait a few minutes and try again.' });
@@ -65,45 +65,46 @@ module.exports = async function handler(req, res) {
   try {
     body = await readJson(req);
   } catch (err) {
-    await record({ result: 'invalid json', error: 'Request body was not JSON.', httpStatus: 400 });
-    sendJson(res, 400, { error: 'Send an email address as JSON.' });
+    sendJson(res, 400, { error: 'Send email and password as JSON.' });
     return;
   }
 
   const email = body && body.email ? String(body.email).trim().toLowerCase() : '';
+  const password = body && body.password ? String(body.password) : '';
   if (!EMAIL.test(email) || email.length > 254) {
-    await record({ result: 'invalid email ' + email, error: 'Email has the wrong format.', httpStatus: 400 });
     sendJson(res, 400, { error: 'Enter a valid email address.' });
+    return;
+  }
+  if (!password) {
+    sendJson(res, 400, { error: 'Enter your password.' });
     return;
   }
 
   try {
-    const row = await subscribers.findLatestByEmail(email);
-    if (!row) {
-      await record({ result: 'not found ' + email, httpStatus: 200 });
-      sendJson(res, 200, {
-        found: false,
-        message: "We couldn't find a Llama Plus subscription for that email.",
-        subscribe_url: '/#pricing'
-      });
+    const user = await subscribers.findUserByEmail(email);
+    const ok = user && await auth.verifyPassword(password, user.password_hash);
+    if (!ok) {
+      await record({ result: 'rejected ' + email, httpStatus: 401 });
+      sendJson(res, 401, { error: "That email and password don't match." });
       return;
     }
-
-    const payload = {
-      found: true,
-      is_premium: Boolean(row.is_premium),
-      plan: row.plan || null,
-      checkout_session_id: row.checkout_session_id || null
-    };
+    auth.setSessionCookie(req, res, email);
+    const sub = await subscribers.findLatestByEmail(email);
+    const premium = subscribers.isPremiumAccount(sub);
     await record({
-      sessionId: payload.checkout_session_id,
-      result: 'login ' + email + ' premium=' + payload.is_premium + ' plan=' + (payload.plan || ''),
+      result: 'login ' + email + ' premium=' + premium + ' plan=' + ((sub && sub.plan) || ''),
       httpStatus: 200
     });
-    sendJson(res, 200, payload);
+    sendJson(res, 200, {
+      authenticated: true,
+      email,
+      is_premium: premium,
+      plan: sub && sub.plan || null,
+      status: sub && sub.status || null
+    });
   } catch (err) {
     const message = err && err.message ? err.message : 'Unknown error';
     await record({ result: 'error ' + email, error: message, httpStatus: 500 });
-    sendJson(res, 500, { error: "We couldn't look up that email right now." });
+    sendJson(res, 500, { error: message.indexOf('SESSION_SECRET') !== -1 ? message : "We couldn't sign you in right now." });
   }
 };

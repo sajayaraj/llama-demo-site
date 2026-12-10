@@ -122,12 +122,42 @@ async function upsertSubscriber(row) {
   }
 }
 
+function isPremiumAccount(row) {
+  if (!row) return false;
+  const status = row.status || '';
+  if (status !== 'trialing' && status !== 'active') return false;
+  if (row.current_period_end) {
+    const end = new Date(row.current_period_end).getTime();
+    if (!Number.isNaN(end) && end <= Date.now()) return false;
+  }
+  return true;
+}
+
+async function findUserByEmail(email) {
+  const sql = getSql();
+  await ensureSchema(sql);
+  const rows = await sql.query(
+    'SELECT email, password_hash FROM users WHERE lower(email) = lower($1) LIMIT 1',
+    [email]
+  );
+  return rows[0] || null;
+}
+
+async function createUser(email, passwordHash) {
+  const sql = getSql();
+  await ensureSchema(sql);
+  await sql.query(
+    'INSERT INTO users (email, password_hash) VALUES ($1, $2)',
+    [email, passwordHash]
+  );
+}
+
 async function findLatestByEmail(email) {
   const sql = getSql();
   await ensureSchema(sql);
   const rows = await sql.query(
     `
-    SELECT plan, status, is_premium, checkout_session_id, stripe_customer_id
+    SELECT plan, status, is_premium, current_period_end, checkout_session_id, stripe_customer_id
     FROM subscribers
     WHERE lower(email) = lower($1)
     ORDER BY id DESC
@@ -249,6 +279,9 @@ module.exports = {
   upsertSubscriber,
   findByCheckoutSessionId,
   findLatestByEmail,
+  findUserByEmail,
+  createUser,
+  isPremiumAccount,
   logWebhookEvent,
   logStatusCheck,
   listRecentLogs,

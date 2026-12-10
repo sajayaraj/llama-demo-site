@@ -1,6 +1,4 @@
 (function (global) {
-  var STORAGE_KEY = "llama.checkout_session_id";
-
   var CARDS = [
     {
       icon: "🗺️",
@@ -41,13 +39,13 @@
     return node;
   }
 
-  function remember(sessionId) {
-    if (!sessionId) return;
-    try { localStorage.setItem(STORAGE_KEY, sessionId); } catch (err) {}
-  }
-
-  function read() {
-    try { return localStorage.getItem(STORAGE_KEY) || ""; } catch (err) { return ""; }
+  function locked(root) {
+    mount(root, {
+      mode: "locked",
+      kicker: "Llama Plus",
+      title: "Ready when you are",
+      sub: "These tools stay locked until you have an active subscription."
+    });
   }
 
   function mount(root, options) {
@@ -103,67 +101,28 @@
     root.appendChild(stage);
   }
 
-  function loginEmail() {
-    try { return localStorage.getItem("llama.login_email") || ""; } catch (err) { return ""; }
-  }
-
   function watchIndex(root) {
-    var sessionId = read();
-    var email = loginEmail();
-    if (!sessionId && email) {
-      mount(root, {
-        mode: "active",
-        kicker: "Llama Plus active",
-        title: "Your premium tools",
-        sub: "Unlimited plans, live rebooking, and a concierge when the day changes.",
-        manageHref: "/api/portal?email=" + encodeURIComponent(email)
-      });
-      return;
-    }
-    if (!sessionId) {
-      mount(root, {
-        mode: "locked",
-        kicker: "Llama Plus",
-        title: "Ready when you are",
-        sub: "These tools stay locked on the free plan."
-      });
-      return;
-    }
-
-    fetch("/api/status?session_id=" + encodeURIComponent(sessionId), { cache: "no-store" })
+    fetch("/api/me", { credentials: "same-origin", cache: "no-store" })
       .then(function (res) { return res.json(); })
       .then(function (data) {
-        if (data && data.is_premium) {
+        if (data && data.authenticated && data.is_premium) {
           mount(root, {
             mode: "active",
             kicker: "Llama Plus active",
             title: "Your premium tools",
             sub: "Unlimited plans, live rebooking, and a concierge when the day changes.",
-            manageHref: "/api/portal?session_id=" + encodeURIComponent(sessionId)
+            manageHref: "/api/portal"
           });
           return;
         }
-        mount(root, {
-          mode: "locked",
-          kicker: "Llama Plus",
-          title: "Ready when you are",
-          sub: "These tools stay locked until your subscription is active."
-        });
+        locked(root);
       })
       .catch(function () {
-        mount(root, {
-          mode: "locked",
-          kicker: "Llama Plus",
-          title: "Ready when you are",
-          sub: "These tools stay locked on the free plan."
-        });
+        locked(root);
       });
   }
 
   global.LlamaPlus = {
-    STORAGE_KEY: STORAGE_KEY,
-    remember: remember,
-    read: read,
     mount: mount,
     watchIndex: watchIndex
   };

@@ -1,48 +1,16 @@
 (function (global) {
-  var EMAIL_KEY = "llama.login_email";
-  var SESSION_KEY = "llama.checkout_session_id";
-
-  function read(key) {
-    try { return localStorage.getItem(key) || ""; } catch (err) { return ""; }
-  }
-
-  function write(key, value) {
-    try {
-      if (value) localStorage.setItem(key, value);
-      else localStorage.removeItem(key);
-    } catch (err) {}
-  }
-
   function maskEmail(email) {
     var at = String(email || "").indexOf("@");
     if (at < 1) return "Llama Plus";
     return email.charAt(0) + "***" + email.slice(at);
   }
 
-  function manageHref() {
-    var sessionId = read(SESSION_KEY);
-    var email = read(EMAIL_KEY);
-    if (sessionId) return "/api/portal?session_id=" + encodeURIComponent(sessionId);
-    if (email) return "/api/portal?email=" + encodeURIComponent(email);
-    return "/api/portal";
-  }
-
-  function signedIn() {
-    return !!(read(SESSION_KEY) || read(EMAIL_KEY));
-  }
-
-  function logout() {
-    write(SESSION_KEY, "");
-    write(EMAIL_KEY, "");
-    location.reload();
-  }
-
-  function render() {
+  function render(account) {
     var slots = document.querySelectorAll("[data-login-slot]");
     for (var i = 0; i < slots.length; i++) {
       var slot = slots[i];
       slot.textContent = "";
-      if (!signedIn()) {
+      if (!account || !account.authenticated) {
         var button = document.createElement("button");
         button.type = "button";
         button.className = "header-login";
@@ -55,31 +23,54 @@
       area.className = "account-area";
       var name = document.createElement("span");
       name.className = "account-name";
-      name.textContent = read(EMAIL_KEY) ? maskEmail(read(EMAIL_KEY)) : "Llama Plus";
-      var manage = document.createElement("a");
-      manage.className = "account-manage";
-      manage.href = manageHref();
-      manage.textContent = "Manage subscription";
+      name.textContent = account.email ? maskEmail(account.email) : "Llama Plus";
+      area.appendChild(name);
+      if (account.is_premium) {
+        var manage = document.createElement("a");
+        manage.className = "account-manage";
+        manage.href = "/api/portal";
+        manage.textContent = "Manage subscription";
+        area.appendChild(manage);
+      }
       var out = document.createElement("button");
       out.type = "button";
       out.className = "header-logout";
       out.textContent = "Log out";
       out.addEventListener("click", logout);
-      area.appendChild(name);
-      area.appendChild(manage);
       area.appendChild(out);
       slot.appendChild(area);
     }
   }
 
+  function refresh() {
+    return fetch("/api/me", { credentials: "same-origin", cache: "no-store" })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        render(data || { authenticated: false });
+        return data;
+      })
+      .catch(function () {
+        render({ authenticated: false });
+        return { authenticated: false, is_premium: false };
+      });
+  }
+
+  function logout() {
+    fetch("/api/logout", { method: "POST", credentials: "same-origin" })
+      .then(function () { location.reload(); })
+      .catch(function () { location.reload(); });
+  }
+
   var modal;
   var message;
+  var mode = "login";
 
   function openModal() {
     ensureModal();
+    setMode("login");
     message.textContent = "";
     modal.hidden = false;
-    var input = modal.querySelector("input");
+    var input = modal.querySelector("input[type=email]");
     if (input) input.focus();
   }
 
@@ -87,45 +78,41 @@
     if (modal) modal.hidden = true;
   }
 
-  function showMiss(text, href) {
-    message.textContent = "";
-    message.appendChild(document.createTextNode(text + " "));
-    var link = document.createElement("a");
-    link.href = href || "/#pricing";
-    link.textContent = "Get Llama Plus";
-    message.appendChild(link);
+  function setMode(next) {
+    mode = next;
+    var title = document.getElementById("login-title");
+    var submit = document.getElementById("login-submit");
+    var toggle = document.getElementById("login-toggle");
+    if (title) title.textContent = mode === "signup" ? "Create account" : "Log in";
+    if (submit) submit.textContent = mode === "signup" ? "Create account" : "Log in";
+    if (toggle) toggle.textContent = mode === "signup" ? "Already have an account? Log in" : "Need an account? Sign up";
+  }
+
+  function showError(text) {
+    message.textContent = text;
   }
 
   function submit(event) {
     event.preventDefault();
-    var input = modal.querySelector("input");
-    var email = input ? input.value.trim() : "";
+    var email = modal.querySelector("input[type=email]").value.trim();
+    var password = modal.querySelector("input[type=password]").value;
     message.textContent = "";
-    fetch("/api/login", {
+    var path = mode === "signup" ? "/api/signup" : "/api/login";
+    fetch(path, {
       method: "POST",
+      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: email })
+      body: JSON.stringify({ email: email, password: password })
     }).then(function (res) {
-      return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; });
+      return res.json().then(function (data) { return { ok: res.ok, data: data }; });
     }).then(function (result) {
-      var data = result.data || {};
       if (!result.ok) {
-        message.textContent = data.error || "We couldn't sign you in.";
+        showError((result.data && result.data.error) || "We couldn't sign you in.");
         return;
       }
-      if (!data.found) {
-        showMiss(data.message || "We couldn't find a Llama Plus subscription for that email.", data.subscribe_url);
-        return;
-      }
-      if (!data.is_premium) {
-        showMiss("We found that email, but Llama Plus isn't active right now.", "/#pricing");
-        return;
-      }
-      if (data.checkout_session_id) write(SESSION_KEY, data.checkout_session_id);
-      write(EMAIL_KEY, email);
       location.reload();
     }).catch(function () {
-      message.textContent = "We couldn't sign you in right now.";
+      showError("We couldn't sign you in right now.");
     });
   }
 
@@ -147,35 +134,57 @@
     title.textContent = "Log in";
     var note = document.createElement("p");
     note.className = "login-note";
-    note.textContent = "Demo sign-in: no password, for this interview demo only.";
+    note.textContent = "At least 8 characters. No email verification on this demo.";
     var form = document.createElement("form");
-    var label = document.createElement("label");
-    label.htmlFor = "login-email";
-    label.textContent = "Email";
-    var input = document.createElement("input");
-    input.id = "login-email";
-    input.type = "email";
-    input.autocomplete = "email";
-    input.required = true;
+    var emailLabel = document.createElement("label");
+    emailLabel.htmlFor = "login-email";
+    emailLabel.textContent = "Email";
+    var email = document.createElement("input");
+    email.id = "login-email";
+    email.type = "email";
+    email.autocomplete = "email";
+    email.required = true;
+    var passwordLabel = document.createElement("label");
+    passwordLabel.htmlFor = "login-password";
+    passwordLabel.textContent = "Password";
+    var password = document.createElement("input");
+    password.id = "login-password";
+    password.type = "password";
+    password.autocomplete = "current-password";
+    password.minLength = 8;
+    password.required = true;
     var button = document.createElement("button");
     button.className = "btn btn-primary";
     button.type = "submit";
-    button.textContent = "Continue";
+    button.id = "login-submit";
+    button.textContent = "Log in";
     message = document.createElement("p");
     message.className = "login-message";
+    var toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "login-close";
+    toggle.id = "login-toggle";
+    toggle.textContent = "Need an account? Sign up";
+    toggle.addEventListener("click", function () {
+      setMode(mode === "signup" ? "login" : "signup");
+      password.autocomplete = mode === "signup" ? "new-password" : "current-password";
+    });
     var close = document.createElement("button");
     close.type = "button";
     close.className = "login-close";
     close.textContent = "Close";
     close.addEventListener("click", closeModal);
     form.addEventListener("submit", submit);
-    form.appendChild(label);
-    form.appendChild(input);
+    form.appendChild(emailLabel);
+    form.appendChild(email);
+    form.appendChild(passwordLabel);
+    form.appendChild(password);
     form.appendChild(button);
     card.appendChild(title);
     card.appendChild(note);
     card.appendChild(form);
     card.appendChild(message);
+    card.appendChild(toggle);
     card.appendChild(close);
     modal.appendChild(card);
     document.body.appendChild(modal);
@@ -184,14 +193,8 @@
     });
   }
 
-  global.LlamaAccount = {
-    refresh: render,
-    rememberEmail: function (email) {
-      if (email) write(EMAIL_KEY, String(email).trim().toLowerCase());
-      render();
-    }
-  };
+  global.LlamaAccount = { refresh: refresh };
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", render);
-  else render();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", refresh);
+  else refresh();
 })(window);

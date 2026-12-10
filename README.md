@@ -21,16 +21,16 @@ Use the same `sk_test_` key as the site. Live keys ignore `country`.
 ## Deploy on Vercel (Hobby)
 
 1. Import this repository in [Vercel](https://vercel.com). The free Hobby plan is enough.
-2. In the project settings, add an environment variable:
-   - **Name:** `STRIPE_SECRET_KEY`
-   - **Value:** your Stripe **test** secret key (`sk_test_...`)
+2. In the project settings, add environment variables:
+   - **Name:** `STRIPE_SECRET_KEY` — your Stripe **test** secret key (`sk_test_...`)
+   - **Name:** `SESSION_SECRET` — a random string of at least 16 characters, used to sign the login cookie
 3. Deploy.
 
 Do not commit the secret key. Opening the site as static files (or on GitHub Pages) will not run the function; use the Vercel deployment to try Checkout.
 
 ## Subscribers and premium
 
-After payment, Stripe calls `/api/webhook`, which records the subscriber in Postgres and sets `is_premium` when the subscription is `trialing` or `active`. `success.html` shows “Setting up Llama Plus…”, then unlocks the premium tools or tells the visitor a confirmation email is on the way. That email is copy only; nothing is sent. The checkout session id is saved in the browser so the home page can show Llama Plus as active, or as a locked preview. Premium visitors can open Stripe's Customer portal from **Manage subscription** in the header (`/api/portal`). A checkout in this browser counts as signed in. **Log in** looks up an email on `subscribers` with no password; it is a demo only. Save the Customer portal in the Stripe Dashboard (test mode) and allow cancellation and payment-method updates before that link will work.
+After payment, Stripe calls `/api/webhook`, which records the subscriber in Postgres and sets `is_premium` when the subscription is `trialing` or `active`. `success.html` shows “Setting up Llama Plus…”, then unlocks the premium tools or tells the visitor a confirmation email is on the way. That email is copy only; nothing is sent. Accounts live in the `users` table (`db/migrate-users.sql`, also created on first use). Sign up with email and a password of at least 8 characters. Passwords are hashed with Node `scrypt`. The session is an httpOnly, Secure, SameSite=Lax cookie signed with `SESSION_SECRET`. `GET /api/me` reads that cookie and the latest `subscribers` row for the email: `trialing` and `active` (and not past `current_period_end`) are premium. Checkout uses the logged-in email. **Manage subscription** calls `/api/portal`, which requires the session and looks up the Stripe customer on the server. Save the Customer portal in the Stripe Dashboard (test mode) and allow cancellation and payment-method updates before that link will work. An existing subscriber email with no password can set one by signing up with that same email.
 
 1. In the Vercel project, open **Storage**, create a **Neon Postgres** database, and connect it to this project. A default connection sets `DATABASE_URL`. This project's Neon integration uses the `STORAGE` prefix, so the connection string is `STORAGE_URL`. The app reads `DATABASE_URL`, then `STORAGE_URL`. `subscribers`, `webhook_events`, and `api_logs` are created on first use (`db/schema.sql`). You do not need to run that file by hand.
 2. In the Stripe Dashboard, open **Developers → Webhooks → Add endpoint**. Set the endpoint URL to `https://llama-demo-site.vercel.app/api/webhook` and select these events:

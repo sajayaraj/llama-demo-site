@@ -30,6 +30,14 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   http_status integer
 );
 
+-- Accounts. A subscriber row can exist before a password; signup with that email sets one.
+CREATE TABLE IF NOT EXISTS users (
+  id serial PRIMARY KEY,
+  email text UNIQUE NOT NULL,
+  password_hash text NOT NULL,
+  created_at timestamptz DEFAULT now()
+);
+
 -- Every /api/status check. Emails stored here are masked.
 CREATE TABLE IF NOT EXISTS api_logs (
   id serial PRIMARY KEY,

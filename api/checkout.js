@@ -1,4 +1,5 @@
 const Stripe = require('stripe');
+const auth = require('../lib/auth');
 
 const MONTHLY_PRICE_ID = 'price_1UkSHBBuLl8i1vUwA0AnMbgF';
 const YEARLY_PRODUCT_ID = 'prod_Vm5tQx9cE0Z88W';
@@ -112,8 +113,18 @@ module.exports = async function handler(req, res) {
       success_url: `${origin}/success.html?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/#pricing`,
     };
-    const customerEmail = testLocationEmail(req, secretKey);
-    if (customerEmail) sessionParams.customer_email = customerEmail;
+    let accountEmail = '';
+    try {
+      accountEmail = auth.readSession(req);
+    } catch (err) {
+      accountEmail = '';
+    }
+    if (accountEmail) {
+      sessionParams.customer_email = accountEmail;
+    } else {
+      const customerEmail = testLocationEmail(req, secretKey);
+      if (customerEmail) sessionParams.customer_email = customerEmail;
+    }
     const session = await stripe.checkout.sessions.create(sessionParams);
 
     if (!session || !session.url) {

@@ -124,7 +124,6 @@
   var mode = "setup";
   var quietStarted = 0;
 
-  if (sessionId) LlamaPlus.remember(sessionId);
   if (window.LlamaAccount) LlamaAccount.refresh();
 
   function showHappy(data) {
@@ -142,10 +141,9 @@
     }
     resultCopy.textContent = welcome;
     openPlus.hidden = false;
-    if (sessionId) {
-      manageSub.href = "/api/portal?session_id=" + encodeURIComponent(sessionId);
-      manageSub.hidden = false;
-    }
+    manageSub.href = "/api/portal";
+    manageSub.hidden = false;
+    if (window.LlamaAccount) LlamaAccount.refresh();
     reveal.hidden = false;
     LlamaPlus.mount(document.getElementById("plus-reveal-root"), {
       mode: "active",
@@ -199,7 +197,6 @@
         return res.json();
       })
       .then(function (data) {
-        if (data && data.email && window.LlamaAccount) LlamaAccount.rememberEmail(data.email);
         if (data && data.error) throw new Error("status");
         if (data && data.is_premium) {
           showHappy(data);
