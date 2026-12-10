@@ -4,9 +4,16 @@
   color: var(--teal, #0f6b62); font: inherit; font-weight: 600; font-size: 15px;
 }
 .header-login:hover, .header-logout:hover { color: var(--teal-dark, #0a4f49); }
-.account-name { color: var(--ink, #102a2e); font-weight: 700; font-size: 14px; }
-.account-manage { color: var(--teal, #0f6b62); font-weight: 700; font-size: 15px; text-decoration: underline; }
-.account-manage:hover { color: var(--teal-dark, #0a4f49); }
+.account-name {
+  color: var(--ink, #102a2e); font-weight: 700; font-size: 14px;
+  max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.account-manage,
+.nav-links .account-manage,
+.nav-actions .account-manage { color: var(--teal, #0f6b62); font-weight: 700; font-size: 15px; text-decoration: underline; }
+.account-manage:hover,
+.nav-links .account-manage:hover,
+.nav-actions .account-manage:hover { color: var(--teal-dark, #0a4f49); }
 
 .login-modal { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px; background: rgba(16, 42, 46, .45); }
 .login-modal[hidden] { display: none !important; }
@@ -22,6 +29,17 @@
   font: inherit; margin-bottom: 14px;
 }
 .login-card .btn { width: 100%; }
-.login-message { margin: 14px 0 0; color: var(--ink, #102a2e); }
+.login-card .btn:disabled { opacity: .65; cursor: wait; }
+.login-message { margin: 14px 0 0; min-height: 1.2em; color: var(--ink, #102a2e); }
+.login-message.is-error { color: #8a2b1a; }
+.login-message.is-info { color: var(--teal-dark, #0a4f49); }
 .login-message a { color: var(--teal, #0f6b62); font-weight: 700; }
+.login-switch { margin: 14px 0 0; font-size: 14px; color: var(--muted, #4f6669); }
+.login-switch button {
+  background: none; border: 0; padding: 0; color: var(--teal, #0f6b62);
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+.login-switch button:hover { color: var(--teal-dark, #0a4f49); }
 .login-close { margin-top: 12px; background: none; border: 0; color: var(--muted, #4f6669); font: inherit; cursor: pointer; }
+.auth-banner { position: sticky; top: 0; z-index: 20; padding: 12px 24px; text-align: center; font-size: 15px; background: #e2f0ed; color: var(--ink, #102a2e); }
+.auth-banner.is-error { background: #fff1ec; color: #8a2b1a; }

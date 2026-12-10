@@ -1,6 +1,25 @@
 (function (global) {
   var EMAIL_KEY = "llama.login_email";
   var SESSION_KEY = "llama.checkout_session_id";
+  // Same public fallbacks as lib/supabase-public.js. Used when /api/auth-config
+  // is unreachable (opening the HTML without the Vercel functions).
+  var FALLBACK_URL = "https://bxtogiimkoalqgrlxuwu.supabase.co";
+  var FALLBACK_KEY = "sb_publishable_qMlBYQQ4yG5bv-QfT7cmcw_uB1hSIIr";
+
+  var client = null;
+  var currentEmail = "";
+  var mode = "signin";
+  var modal;
+  var message;
+  var title;
+  var note;
+  var submitButton;
+  var emailInput;
+  var passwordInput;
+  var switchText;
+  var switchButton;
+  var arrivalError = "";
+  var arrivedWithToken = false;
 
   function read(key) {
     try { return localStorage.getItem(key) || ""; } catch (err) { return ""; }
@@ -13,28 +32,90 @@
     } catch (err) {}
   }
 
-  function maskEmail(email) {
-    var at = String(email || "").indexOf("@");
-    if (at < 1) return "Llama Plus";
-    return email.charAt(0) + "***" + email.slice(at);
+  function captureArrival() {
+    var hash = new URLSearchParams(String(location.hash || "").replace(/^#/, ""));
+    var query = new URLSearchParams(location.search || "");
+    arrivedWithToken = hash.has("access_token") || query.has("access_token");
+    if (global.LlamaAuthMessages) {
+      arrivalError = global.LlamaAuthMessages.redirectError(hash) || global.LlamaAuthMessages.redirectError(query);
+    }
   }
 
-  function manageHref() {
+  function isSecretKey(key) {
+    if (/^sb_secret_/i.test(key)) return true;
+    var parts = String(key).split(".");
+    if (parts.length >= 2) {
+      try {
+        var padded = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+        while (padded.length % 4) padded += "=";
+        var payload = JSON.parse(atob(padded));
+        if (payload && payload.role === "service_role") return true;
+      } catch (err) {}
+    }
+    return /service_role/i.test(key);
+  }
+
+  function cleanAuthUrl() {
+    var url = new URL(location.href);
+    var dirty = false;
+    ["error", "error_code", "error_description", "access_token", "refresh_token", "expires_in", "expires_at", "token_type", "type", "code"].forEach(function (key) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        dirty = true;
+      }
+    });
+    var hash = new URLSearchParams(url.hash.replace(/^#/, ""));
+    if (hash.has("access_token") || hash.has("refresh_token") || hash.has("error") || hash.has("error_code") || hash.has("error_description")) {
+      url.hash = "";
+      dirty = true;
+    }
+    if (dirty) history.replaceState({}, "", url.pathname + (url.search || "") + url.hash);
+  }
+
+  function showBanner(text, isError) {
+    if (!text) return;
+    var banner = document.getElementById("auth-banner");
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "auth-banner";
+      var header = document.querySelector("header");
+      if (header) header.insertBefore(banner, header.firstChild);
+      else document.body.insertBefore(banner, document.body.firstChild);
+    }
+    banner.className = "auth-banner" + (isError ? " is-error" : "");
+    banner.setAttribute("role", isError ? "alert" : "status");
+    banner.textContent = text;
+  }
+
+  function refreshPlus() {
+    var root = document.getElementById("llama-plus-root");
+    if (root && global.LlamaPlus && global.LlamaPlus.watchIndex) global.LlamaPlus.watchIndex(root);
+  }
+
+  function portalHref() {
     var sessionId = read(SESSION_KEY);
     var email = read(EMAIL_KEY);
     if (sessionId) return "/api/portal?session_id=" + encodeURIComponent(sessionId);
     if (email) return "/api/portal?email=" + encodeURIComponent(email);
-    return "/api/portal";
+    return "";
   }
 
-  function signedIn() {
-    return !!(read(SESSION_KEY) || read(EMAIL_KEY));
-  }
-
-  function logout() {
-    write(SESSION_KEY, "");
+  function syncPremium(email) {
     write(EMAIL_KEY, "");
-    location.reload();
+    return fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email })
+    }).then(function (res) {
+      return res.json().then(function (data) { return { ok: res.ok, data: data || {} }; });
+    }).then(function (result) {
+      if (result.ok && result.data.found && result.data.is_premium) {
+        write(EMAIL_KEY, email);
+        if (result.data.checkout_session_id) write(SESSION_KEY, result.data.checkout_session_id);
+      }
+      render();
+      refreshPlus();
+    }).catch(function () {});
   }
 
   function render() {
@@ -42,7 +123,7 @@
     for (var i = 0; i < slots.length; i++) {
       var slot = slots[i];
       slot.textContent = "";
-      if (!signedIn()) {
+      if (!currentEmail) {
         var button = document.createElement("button");
         button.type = "button";
         button.className = "header-login";
@@ -55,77 +136,115 @@
       area.className = "account-area";
       var name = document.createElement("span");
       name.className = "account-name";
-      name.textContent = read(EMAIL_KEY) ? maskEmail(read(EMAIL_KEY)) : "Llama Plus";
-      var manage = document.createElement("a");
-      manage.className = "account-manage";
-      manage.href = manageHref();
-      manage.textContent = "Manage subscription";
+      name.textContent = currentEmail;
+      name.title = currentEmail;
       var out = document.createElement("button");
       out.type = "button";
       out.className = "header-logout";
       out.textContent = "Log out";
       out.addEventListener("click", logout);
       area.appendChild(name);
-      area.appendChild(manage);
+      var href = portalHref();
+      if (href) {
+        var manage = document.createElement("a");
+        manage.className = "account-manage";
+        manage.href = href;
+        manage.textContent = "Manage subscription";
+        area.appendChild(manage);
+      }
       area.appendChild(out);
       slot.appendChild(area);
     }
   }
 
-  var modal;
-  var message;
+  function logout() {
+    write(EMAIL_KEY, "");
+    var finish = function () { location.reload(); };
+    if (!client) {
+      finish();
+      return;
+    }
+    client.auth.signOut().then(finish, finish);
+  }
+
+  function showMessage(text, kind) {
+    if (!message) return;
+    message.className = "login-message" + (kind ? " is-" + kind : "");
+    message.setAttribute("role", kind === "error" ? "alert" : "status");
+    message.textContent = text || "";
+  }
+
+  function setMode(next) {
+    mode = next === "signup" ? "signup" : "signin";
+    if (title) title.textContent = mode === "signup" ? "Create your account" : "Log in";
+    if (note) {
+      note.textContent = mode === "signup"
+        ? "Use the email you want on your Llama account. We send a confirmation link that brings you back here."
+        : "Sign in with the email and password on your Llama account.";
+    }
+    if (submitButton) submitButton.textContent = mode === "signup" ? "Create account" : "Sign in";
+    if (switchText) switchText.textContent = mode === "signup" ? "Already have an account? " : "New here? ";
+    if (switchButton) switchButton.textContent = mode === "signup" ? "Sign in" : "Create an account";
+    if (passwordInput) passwordInput.autocomplete = mode === "signup" ? "new-password" : "current-password";
+    showMessage("", "");
+  }
 
   function openModal() {
     ensureModal();
-    message.textContent = "";
+    showMessage("", "");
     modal.hidden = false;
-    var input = modal.querySelector("input");
-    if (input) input.focus();
+    if (emailInput) emailInput.focus();
   }
 
   function closeModal() {
     if (modal) modal.hidden = true;
   }
 
-  function showMiss(text, href) {
-    message.textContent = "";
-    message.appendChild(document.createTextNode(text + " "));
-    var link = document.createElement("a");
-    link.href = href || "/#pricing";
-    link.textContent = "Get Llama Plus";
-    message.appendChild(link);
-  }
-
   function submit(event) {
     event.preventDefault();
-    var input = modal.querySelector("input");
-    var email = input ? input.value.trim() : "";
-    message.textContent = "";
-    fetch("/api/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: email })
-    }).then(function (res) {
-      return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; });
-    }).then(function (result) {
-      var data = result.data || {};
-      if (!result.ok) {
-        message.textContent = data.error || "We couldn't sign you in.";
+    var email = emailInput ? emailInput.value.trim() : "";
+    var password = passwordInput ? passwordInput.value : "";
+    var issue = global.LlamaAuthMessages.clientIssues(email, password);
+    if (issue) {
+      showMessage(issue, "error");
+      return;
+    }
+    if (!client) {
+      showMessage("Sign-in is still loading. Try again in a moment.", "error");
+      return;
+    }
+    submitButton.disabled = true;
+    var redirectTo = global.LlamaAuthMessages.confirmationRedirect(location.origin);
+    var pending = mode === "signup"
+      ? client.auth.signUp({
+          email: email,
+          password: password,
+          options: { emailRedirectTo: redirectTo }
+        })
+      : client.auth.signInWithPassword({ email: email, password: password });
+
+    pending.then(function (result) {
+      var error = result && result.error;
+      var data = result && result.data;
+      if (error) {
+        if (mode === "signup" && global.LlamaAuthMessages.isExistingAccountError(error)) setMode("signin");
+        showMessage(global.LlamaAuthMessages.messageFor(error), "error");
         return;
       }
-      if (!data.found) {
-        showMiss(data.message || "We couldn't find a Llama Plus subscription for that email.", data.subscribe_url);
+      if (mode === "signup" && global.LlamaAuthMessages.existingAccount(data)) {
+        setMode("signin");
+        showMessage(global.LlamaAuthMessages.EXISTING_ACCOUNT, "error");
         return;
       }
-      if (!data.is_premium) {
-        showMiss("We found that email, but Llama Plus isn't active right now.", "/#pricing");
+      if (mode === "signup" && !(data && data.session)) {
+        showMessage(global.LlamaAuthMessages.CHECK_EMAIL, "info");
         return;
       }
-      if (data.checkout_session_id) write(SESSION_KEY, data.checkout_session_id);
-      write(EMAIL_KEY, email);
       location.reload();
     }).catch(function () {
-      message.textContent = "We couldn't sign you in right now.";
+      showMessage("We could not reach sign-in just now. Try again.", "error");
+    }).then(function () {
+      if (submitButton) submitButton.disabled = false;
     });
   }
 
@@ -137,61 +256,170 @@
     modal.addEventListener("click", function (event) {
       if (event.target === modal) closeModal();
     });
+
     var card = document.createElement("div");
     card.className = "login-card";
     card.setAttribute("role", "dialog");
     card.setAttribute("aria-modal", "true");
     card.setAttribute("aria-labelledby", "login-title");
-    var title = document.createElement("h2");
+
+    title = document.createElement("h2");
     title.id = "login-title";
-    title.textContent = "Log in";
-    var note = document.createElement("p");
+    note = document.createElement("p");
     note.className = "login-note";
-    note.textContent = "Demo sign-in: no password, for this interview demo only.";
+
     var form = document.createElement("form");
-    var label = document.createElement("label");
-    label.htmlFor = "login-email";
-    label.textContent = "Email";
-    var input = document.createElement("input");
-    input.id = "login-email";
-    input.type = "email";
-    input.autocomplete = "email";
-    input.required = true;
-    var button = document.createElement("button");
-    button.className = "btn btn-primary";
-    button.type = "submit";
-    button.textContent = "Continue";
+    form.noValidate = true;
+
+    var emailLabel = document.createElement("label");
+    emailLabel.htmlFor = "login-email";
+    emailLabel.textContent = "Email";
+    emailInput = document.createElement("input");
+    emailInput.id = "login-email";
+    emailInput.type = "email";
+    emailInput.autocomplete = "email";
+    emailInput.required = true;
+
+    var passwordLabel = document.createElement("label");
+    passwordLabel.htmlFor = "login-password";
+    passwordLabel.textContent = "Password";
+    passwordInput = document.createElement("input");
+    passwordInput.id = "login-password";
+    passwordInput.type = "password";
+    passwordInput.required = true;
+
+    submitButton = document.createElement("button");
+    submitButton.className = "btn btn-primary";
+    submitButton.type = "submit";
+
     message = document.createElement("p");
     message.className = "login-message";
+
+    var switchRow = document.createElement("p");
+    switchRow.className = "login-switch";
+    switchText = document.createTextNode("");
+    switchButton = document.createElement("button");
+    switchButton.type = "button";
+    switchButton.addEventListener("click", function () {
+      setMode(mode === "signup" ? "signin" : "signup");
+      if (emailInput) emailInput.focus();
+    });
+    switchRow.appendChild(switchText);
+    switchRow.appendChild(switchButton);
+
     var close = document.createElement("button");
     close.type = "button";
     close.className = "login-close";
     close.textContent = "Close";
     close.addEventListener("click", closeModal);
+
     form.addEventListener("submit", submit);
-    form.appendChild(label);
-    form.appendChild(input);
-    form.appendChild(button);
+    form.appendChild(emailLabel);
+    form.appendChild(emailInput);
+    form.appendChild(passwordLabel);
+    form.appendChild(passwordInput);
+    form.appendChild(submitButton);
+
     card.appendChild(title);
     card.appendChild(note);
     card.appendChild(form);
     card.appendChild(message);
+    card.appendChild(switchRow);
     card.appendChild(close);
     modal.appendChild(card);
     document.body.appendChild(modal);
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape") closeModal();
     });
+    setMode("signin");
   }
+
+  function applySession(session) {
+    var email = session && session.user && session.user.email ? String(session.user.email) : "";
+    currentEmail = email;
+    render();
+    if (email) syncPremium(email);
+    else {
+      write(EMAIL_KEY, "");
+      refreshPlus();
+    }
+  }
+
+  function loadConfig() {
+    return fetch("/api/auth-config", { cache: "no-store" }).then(function (res) {
+      if (!res.ok) throw new Error("config");
+      return res.json();
+    }).then(function (data) {
+      var url = data && data.url ? String(data.url).trim().replace(/\/+$/, "") : "";
+      var key = data && data.publishableKey ? String(data.publishableKey).trim() : "";
+      if (!url || !key || isSecretKey(key)) throw new Error("config");
+      return { url: url, publishableKey: key };
+    }).catch(function () {
+      return { url: FALLBACK_URL, publishableKey: FALLBACK_KEY };
+    });
+  }
+
+  function boot() {
+    captureArrival();
+    if (arrivalError) showBanner(arrivalError, true);
+    render();
+    if (!global.supabase || !global.supabase.createClient || !global.LlamaAuthMessages) {
+      showBanner("Sign-in failed to load.", true);
+      return;
+    }
+    loadConfig().then(function (config) {
+      client = global.supabase.createClient(config.url, config.publishableKey, {
+        auth: {
+          flowType: "implicit",
+          detectSessionInUrl: true,
+          persistSession: true,
+          autoRefreshToken: true
+        }
+      });
+      client.auth.onAuthStateChange(function (event, session) {
+        if (event === "SIGNED_OUT") {
+          currentEmail = "";
+          write(EMAIL_KEY, "");
+          render();
+          refreshPlus();
+          return;
+        }
+        if (event === "SIGNED_IN" || event === "INITIAL_SESSION" || event === "USER_UPDATED") {
+          applySession(session);
+        }
+      });
+      return client.auth.getSession().then(function (result) {
+        var session = result && result.data && result.data.session;
+        if (result && result.error && !arrivalError) showBanner(global.LlamaAuthMessages.messageFor(result.error), true);
+        if (!currentEmail) applySession(session);
+        if (session && session.user && session.user.email && arrivedWithToken && !arrivalError) {
+          showBanner("Email confirmed. You're signed in as " + session.user.email + ".", false);
+        }
+        cleanAuthUrl();
+      });
+    }).catch(function () {
+      showBanner("Sign-in is unavailable right now.", true);
+    });
+  }
+
+  // A confirmation link only changes the hash when this site is already open.
+  // Supabase reads that hash on a fresh load, so reload once to pick it up.
+  window.addEventListener("hashchange", function () {
+    var hash = new URLSearchParams(String(location.hash || "").replace(/^#/, ""));
+    if (hash.has("access_token") || hash.has("refresh_token") || hash.has("error") || hash.has("error_code") || hash.has("error_description")) {
+      location.reload();
+    }
+  });
 
   global.LlamaAccount = {
     refresh: render,
     rememberEmail: function (email) {
       if (email) write(EMAIL_KEY, String(email).trim().toLowerCase());
       render();
+      refreshPlus();
     }
   };
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", render);
-  else render();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
 })(window);
