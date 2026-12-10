@@ -30,7 +30,39 @@ Do not commit the secret key. Opening the site as static files (or on GitHub Pag
 
 ## Subscribers and premium
 
-After payment, Stripe calls `/api/webhook`, which records the subscriber in Postgres and sets `is_premium` when the subscription is `trialing` or `active`. `success.html` shows “Setting up Llama Plus…”, then unlocks the premium tools or tells the visitor a confirmation email is on the way. That email is copy only; nothing is sent. The checkout session id is saved in the browser so the home page can show Llama Plus as active, or as a locked preview. Premium visitors can open Stripe's Customer portal from **Manage subscription** in the header (`/api/portal`). A checkout in this browser counts as signed in. **Log in** looks up an email on `subscribers` with no password; it is a demo only. Save the Customer portal in the Stripe Dashboard (test mode) and allow cancellation and payment-method updates before that link will work.
+After payment, Stripe calls `/api/webhook`, which records the subscriber in Postgres and sets `is_premium` when the subscription is `trialing` or `active`. `success.html` shows “Setting up Llama Plus…”, then unlocks the premium tools or tells the visitor a confirmation email is on the way. That email is copy only; nothing is sent. The checkout session id is saved in the browser so the home page can show Llama Plus as active, or as a locked preview. Premium visitors can open Stripe's Customer portal from **Manage subscription** in the header (`/api/portal`). Save the Customer portal in the Stripe Dashboard (test mode) and allow cancellation and payment-method updates before that link will work.
+
+Checkout does not require an account. The Subscribe buttons and the `country` preview links stay ordinary requests to `/api/checkout`, so Stripe Checkout is unchanged. A checkout in this browser still unlocks Llama Plus here. Signing in does not start a subscription. If the signed-in email matches an active row in `subscribers`, the premium tools unlock on that browser too.
+
+## Accounts (Supabase Auth)
+
+**Log in** in the header opens email and password sign-in, and a switch to create an account. Supabase Auth stores the password and the session. The header shows the signed-in email. **Log out** ends that session.
+
+Sign-up sends Supabase's confirmation email. The link returns to this site (`emailRedirectTo` is the current origin plus `/`) and the page signs the visitor in. A short password, a wrong password, and an email that already has an account each get their own message.
+
+The browser reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `GET /api/auth-config`. Those values are public. The repo does not contain a service-role or secret key. If the variables are unset, the site uses the Llama demo project (`https://bxtogiimkoalqgrlxuwu.supabase.co`) so the form still works. A key that looks like a service-role secret is ignored.
+
+In the Vercel project settings, add:
+
+- **Name:** `SUPABASE_URL`  
+  **Value:** `https://bxtogiimkoalqgrlxuwu.supabase.co`
+- **Name:** `SUPABASE_PUBLISHABLE_KEY`  
+  **Value:** the publishable key (`sb_publishable_...`)
+
+In the Supabase dashboard, open **Authentication → URL Configuration** for project `bxtogiimkoalqgrlxuwu`:
+
+- **Site URL:** `https://llama-demo-site.vercel.app`
+- **Redirect URLs:**
+  - `https://llama-demo-site.vercel.app/**`
+  - `http://localhost:3000/**`
+  - `http://127.0.0.1:3000/**`
+  - `https://*-.vercel.app/**` (preview deployments)
+
+Until those are saved, confirmation links fall back to the project Site URL, which starts as `http://localhost:3000`.
+
+The built-in mailer only delivers to members of the Supabase organization, and only about two messages an hour. Other addresses fail as not authorized. For a real inbox, use a team member's email or set up custom SMTP under **Authentication → Emails**. Email confirmation stays on (`mailer_autoconfirm` is false).
+
+`npm test` checks the webhook signature, the sign-in messages, and the public config. `npm run bundle-auth` rebuilds `vendor/supabase.js` from `@supabase/supabase-js` after a version bump.
 
 1. In the Vercel project, open **Storage**, create a **Neon Postgres** database, and connect it to this project. A default connection sets `DATABASE_URL`. This project's Neon integration uses the `STORAGE` prefix, so the connection string is `STORAGE_URL`. The app reads `DATABASE_URL`, then `STORAGE_URL`. `subscribers`, `webhook_events`, and `api_logs` are created on first use (`db/schema.sql`). You do not need to run that file by hand.
 2. In the Stripe Dashboard, open **Developers → Webhooks → Add endpoint**. Set the endpoint URL to `https://llama-demo-site.vercel.app/api/webhook` and select these events:

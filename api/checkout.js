@@ -106,7 +106,8 @@ module.exports = async function handler(req, res) {
       mode: 'subscription',
       line_items: [{ price: await priceForPlan(stripe, selectedPlan(req)), quantity: 1 }],
       subscription_data: { trial_period_days: 2 },
-      // TODO: This demo has no auth. Set client_reference_id to the signed-in user id.
+      // Checkout stays open without an account so the existing Subscribe links
+      // keep working. The Supabase user is not attached to the Stripe session.
       client_reference_id: 'demo-user',
       metadata: { app: 'llama' },
       success_url: `${origin}/success.html?session_id={CHECKOUT_SESSION_ID}`,

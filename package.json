@@ -2,11 +2,16 @@
   "name": "llama-demo-site",
   "private": true,
   "scripts": {
-    "test": "node test/webhook-signature.js"
+    "test": "node test/webhook-signature.js && node test/auth-messages.js && node test/supabase-public.js",
+    "bundle-auth": "esbuild scripts/supabase-browser.js --bundle --format=iife --outfile=vendor/supabase.js --minify --banner:js=\"/* @supabase/supabase-js browser build. Rebuild with npm run bundle-auth. */\""
   },
   "description": "Llama Inc. demo landing page with Stripe Checkout and a subscriber webhook.",
   "dependencies": {
     "@neondatabase/serverless": "1.2.2",
+    "@supabase/supabase-js": "2.120.0",
     "stripe": "23.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
   }
 }

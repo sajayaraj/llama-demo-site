@@ -107,6 +107,8 @@
 </footer>
 
 <script src="premium.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="auth-messages.js"></script>
 <script src="login.js"></script>
 <script>
   var setupState = document.getElementById("setup-state");
@@ -199,7 +201,6 @@
         return res.json();
       })
       .then(function (data) {
-        if (data && data.email && window.LlamaAccount) LlamaAccount.rememberEmail(data.email);
         if (data && data.error) throw new Error("status");
         if (data && data.is_premium) {
           showHappy(data);
