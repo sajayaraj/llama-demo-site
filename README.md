@@ -2,7 +2,9 @@
 
 Static demo landing page for Llama Inc., a fictional AI travel planner.
 
-The **Subscribe** buttons go to `/api/checkout?plan=monthly` (Llama Plus at $89/month) or `/api/checkout?plan=yearly` ($800/year). Both plans include a 2-day free trial. Monthly uses price `price_1UkSHBBuLl8i1vUwA0AnMbgF`. Yearly lists the active prices on product `prod_Vm5tQx9cE0Z88W` and uses the one that recurs yearly, or that product's default price if none do. After payment, Stripe sends the visitor to `success.html`.
+The **Subscribe** buttons go to `/api/checkout?plan=monthly` (Llama Plus at $89/month) or `/api/checkout?plan=yearly` ($800/year). Both plans include a 2-day free trial. Monthly uses price `price_1UkSHBBuLl8i1vUwA0AnMbgF` ($89, every month) on product `prod_Vm0HnUUH3g0t49`. Yearly lists the active prices on product `prod_Vm5tQx9cE0Z88W` (Plus Yearly) and uses the one whose `recurring.interval` is `year`. It does not use that product's default price when the default bills monthly. After payment, Stripe sends the visitor to `success.html`.
+
+Plus Yearly in the Stripe sandbox is price `price_1UkXi6BuLl8i1vUw6W5ZHwoG`: $800.00 USD, `recurring.interval` `month`. That interval cannot be edited. Checkout will not use it. Create a new Price on `prod_Vm5tQx9cE0Z88W` for $800.00 USD recurring yearly, then deactivate `price_1UkXi6BuLl8i1vUw6W5ZHwoG`. No Vercel environment variable selects the yearly price. Until that yearly Price exists, `/api/checkout?plan=yearly` returns an error instead of billing $800 a month.
 
 In test mode, a two-letter `country` code previews Adaptive Pricing in that currency. France:
 
@@ -70,7 +72,7 @@ Until those are saved, confirmation links fall back to the project Site URL, whi
 
 The built-in mailer only delivers to members of the Supabase organization, and only about two messages an hour. Other addresses fail as not authorized. For a real inbox, use a team member's email or set up custom SMTP under **Authentication → Emails**. Email confirmation stays on (`mailer_autoconfirm` is false).
 
-`npm test` checks the webhook signature, the sign-in messages, the public config, and the checkout sign-in rules. `npm run bundle-auth` rebuilds `vendor/supabase.js` from `@supabase/supabase-js` after a version bump.
+`npm test` checks the webhook signature, payment rows, the sign-in messages, the public config, the checkout sign-in rules, and that yearly Checkout refuses a monthly price. `npm run bundle-auth` rebuilds `vendor/supabase.js` from `@supabase/supabase-js` after a version bump.
 
 1. In the Vercel project, open **Storage**, create a **Neon Postgres** database, and connect it to this project. A default connection sets `DATABASE_URL`. This project's Neon integration uses the `STORAGE` prefix, so the connection string is `STORAGE_URL`. The app reads `DATABASE_URL`, then `STORAGE_URL`. `subscribers`, `webhook_events`, `api_logs`, and `payments` are created on first use (`db/schema.sql`). You do not need to run that file by hand. To create `payments` yourself in the Neon SQL editor, run the `payments` statements from `db/schema.sql`.
 2. In the Stripe Dashboard, open **Developers → Webhooks → Add endpoint**. Set the endpoint URL to `https://llama-demo-site.vercel.app/api/webhook` and select these events:

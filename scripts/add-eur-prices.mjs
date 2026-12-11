@@ -1,8 +1,9 @@
+import { createRequire } from 'module';
 import Stripe from 'stripe';
 
-const MONTHLY_PRICE_ID = 'price_1UkSHBBuLl8i1vUwA0AnMbgF';
-const YEARLY_PRODUCT_ID = 'prod_Vm5tQx9cE0Z88W';
-const USD = { monthly: 89, yearly: 800 };
+const require = createRequire(import.meta.url);
+const { MONTHLY_PRICE_ID, YEARLY_USD_MAJOR, activeYearlyPrice } = require('../lib/llama-prices.js');
+const USD = { monthly: 89, yearly: YEARLY_USD_MAJOR };
 
 const secretKey = process.env.STRIPE_SECRET_KEY || '';
 if (!secretKey.startsWith('sk_test_')) {
@@ -25,15 +26,6 @@ function wholeEuros(usd, rate) {
   return Math.round(usd * rate);
 }
 
-async function yearlyPriceId() {
-  const listed = await stripe.prices.list({ product: YEARLY_PRODUCT_ID, active: true, limit: 100 });
-  const yearly = (listed.data || []).find((price) => price.recurring && price.recurring.interval === 'year');
-  if (yearly) return yearly.id;
-  const product = await stripe.products.retrieve(YEARLY_PRODUCT_ID);
-  const fallback = product.default_price;
-  return typeof fallback === 'string' ? fallback : fallback && fallback.id;
-}
-
 async function ensureEur(priceId, euros) {
   const unitAmount = euros * 100;
   const current = await stripe.prices.retrieve(priceId, { expand: ['currency_options'] });
@@ -54,8 +46,7 @@ async function main() {
   const yearlyEuros = wholeEuros(USD.yearly, rate);
   console.log('USD→EUR ' + rate + ' on this run → monthly €' + monthlyEuros + ', yearly €' + yearlyEuros);
 
-  const yearlyId = await yearlyPriceId();
-  if (!yearlyId) throw new Error('No yearly price found on ' + YEARLY_PRODUCT_ID);
+  const yearlyId = (await activeYearlyPrice(stripe)).id;
 
   await ensureEur(MONTHLY_PRICE_ID, monthlyEuros);
   await ensureEur(yearlyId, yearlyEuros);

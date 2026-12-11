@@ -1,9 +1,7 @@
 const Stripe = require('stripe');
 const { customerEmailForCheckout } = require('../lib/checkout-account');
+const { priceIdForPlan } = require('../lib/llama-prices');
 const { bearerToken, userFromRequest } = require('../lib/supabase-user');
-
-const MONTHLY_PRICE_ID = 'price_1UkSHBBuLl8i1vUwA0AnMbgF';
-const YEARLY_PRODUCT_ID = 'prod_Vm5tQx9cE0Z88W';
 
 function headerValue(req, name) {
   const value = req.headers[name];
@@ -57,31 +55,6 @@ function selectedPlan(req) {
   return queryParam(req, 'plan').trim().toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
 }
 
-function priceIdOf(price) {
-  if (!price) return '';
-  return typeof price === 'string' ? price : price.id || '';
-}
-
-async function priceForPlan(stripe, plan) {
-  if (plan !== 'yearly') return MONTHLY_PRICE_ID;
-
-  const listed = await stripe.prices.list({
-    product: YEARLY_PRODUCT_ID,
-    active: true,
-    limit: 100,
-  });
-  const yearly = (listed.data || []).find(function (price) {
-    return price.recurring && price.recurring.interval === 'year';
-  });
-  if (yearly && yearly.id) return yearly.id;
-
-  const product = await stripe.products.retrieve(YEARLY_PRODUCT_ID);
-  const fallback = priceIdOf(product && product.default_price);
-  if (fallback) return fallback;
-
-  throw new Error('No yearly price found for Llama Plus.');
-}
-
 module.exports = async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST');
@@ -112,7 +85,7 @@ module.exports = async function handler(req, res) {
     }
     const sessionParams = {
       mode: 'subscription',
-      line_items: [{ price: await priceForPlan(stripe, selectedPlan(req)), quantity: 1 }],
+      line_items: [{ price: await priceIdForPlan(stripe, selectedPlan(req)), quantity: 1 }],
       subscription_data: { trial_period_days: 2 },
       // Anonymous GET links stay open. A verified sign-in on POST attaches that account.
       client_reference_id: signedIn ? signedIn.id : 'demo-user',
