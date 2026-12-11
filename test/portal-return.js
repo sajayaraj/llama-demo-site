@@ -45,6 +45,8 @@ assert.ok(premium.includes('"tel:+1-555-010-0123"'));
 assert.ok(premium.includes('"mailto:support@example.com"'));
 assert.ok(premium.includes('"Welcome back to Llama."'));
 assert.ok(premium.includes('params.get("from") !== "portal"'));
-assert.ok(premium.includes('head.appendChild(paymentSupport())'));
+assert.ok(premium.includes('if (opts.support !== false) head.appendChild(paymentSupport())'));
+assert.ok(success.includes('support: false'));
+assert.strictEqual(success.split('support: false').length - 1, 1);
 
 console.log('portal return url and support line ok');

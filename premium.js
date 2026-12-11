@@ -83,7 +83,7 @@
       manage.appendChild(link);
       head.appendChild(manage);
     }
-    head.appendChild(paymentSupport());
+    if (opts.support !== false) head.appendChild(paymentSupport());
 
     var stage = el("div", "plus-stage" + (locked ? " is-locked" : "") + (opts.animate ? " is-celebrate" : ""));
     var grid = el("div", "plus-grid");
