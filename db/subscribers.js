@@ -122,6 +122,23 @@ async function upsertSubscriber(row) {
   }
 }
 
+async function findEntitledByEmail(email) {
+  const sql = getSql();
+  await ensureSchema(sql);
+  const rows = await sql.query(
+    `
+    SELECT plan, status, is_premium, checkout_session_id, stripe_customer_id, stripe_subscription_id
+    FROM subscribers
+    WHERE lower(email) = lower($1)
+      AND lower(status) IN ('active', 'trialing')
+    ORDER BY updated_at DESC, id DESC
+    LIMIT 1
+    `,
+    [email]
+  );
+  return rows[0] || null;
+}
+
 async function findLatestByEmail(email) {
   const sql = getSql();
   await ensureSchema(sql);
@@ -325,6 +342,7 @@ module.exports = {
   upsertSubscriber,
   upsertPayment,
   findByCheckoutSessionId,
+  findEntitledByEmail,
   findLatestByEmail,
   logWebhookEvent,
   logStatusCheck,

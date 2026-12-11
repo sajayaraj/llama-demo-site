@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS subscribers (
 CREATE INDEX IF NOT EXISTS subscribers_checkout_session_id_idx
   ON subscribers (checkout_session_id);
 
+CREATE INDEX IF NOT EXISTS subscribers_email_status_idx
+  ON subscribers (lower(email), lower(status));
+
 -- Every /api/webhook request. Created on first use with the table above.
 CREATE TABLE IF NOT EXISTS webhook_events (
   id serial PRIMARY KEY,

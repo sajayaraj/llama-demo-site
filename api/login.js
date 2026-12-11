@@ -78,7 +78,8 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const row = await subscribers.findLatestByEmail(email);
+    const entitled = await subscribers.findEntitledByEmail(email);
+    const row = entitled || await subscribers.findLatestByEmail(email);
     if (!row) {
       await record({ result: 'not found ' + email, httpStatus: 200 });
       sendJson(res, 200, {
@@ -89,9 +90,12 @@ module.exports = async function handler(req, res) {
       return;
     }
 
+    const status = row.status ? String(row.status).toLowerCase() : null;
+    const premium = status === 'active' || status === 'trialing';
     const payload = {
       found: true,
-      is_premium: Boolean(row.is_premium),
+      is_premium: premium,
+      status: status,
       plan: row.plan || null,
       checkout_session_id: row.checkout_session_id || null
     };

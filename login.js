@@ -1,6 +1,8 @@
 (function (global) {
   var EMAIL_KEY = "llama.login_email";
   var SESSION_KEY = "llama.checkout_session_id";
+  var STATUS_KEY = "llama.plus_status";
+  var PLAN_KEY = "llama.plus_plan";
   // Same public fallbacks as lib/supabase-public.js. Used when /api/auth-config
   // is unreachable (opening the HTML without the Vercel functions).
   var FALLBACK_URL = "https://bxtogiimkoalqgrlxuwu.supabase.co";
@@ -24,6 +26,7 @@
   var magicButton;
   var arrivalError = "";
   var arrivedWithToken = false;
+  var authSettled = false;
 
   function read(key) {
     try { return localStorage.getItem(key) || ""; } catch (err) { return ""; }
@@ -104,18 +107,61 @@
     return "";
   }
 
+  function subscriptionStatus(data) {
+    var status = data && data.status ? String(data.status).toLowerCase() : "";
+    if (status === "active" || status === "trialing") return status;
+    return "";
+  }
+
+  function showSubscription(data) {
+    if (!global.showLlamaSubscription) return;
+    global.showLlamaSubscription({
+      status: subscriptionStatus(data),
+      plan: data && data.plan,
+      portal_url: (data && data.portal_url) || portalHref()
+    });
+  }
+
+  function hideSubscription() {
+    write(STATUS_KEY, "");
+    write(PLAN_KEY, "");
+    if (global.clearLlamaSubscription) global.clearLlamaSubscription();
+  }
+
   function syncPremium(email) {
-    write(EMAIL_KEY, "");
-    return fetch("/api/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: email })
+    if (!currentAccessToken) {
+      write(EMAIL_KEY, "");
+      hideSubscription();
+      render();
+      refreshPlus();
+      return Promise.resolve();
+    }
+    return fetch("/api/subscription", {
+      cache: "no-store",
+      headers: { Authorization: "Bearer " + currentAccessToken }
     }).then(function (res) {
-      return res.json().then(function (data) { return { ok: res.ok, data: data || {} }; });
+      return res.json().then(function (data) {
+        return { ok: res.ok, status: res.status, data: data || {} };
+      });
     }).then(function (result) {
-      if (result.ok && result.data.found && result.data.is_premium) {
+      if (result.status === 401) {
+        write(EMAIL_KEY, "");
+        hideSubscription();
+        render();
+        refreshPlus();
+        return;
+      }
+      if (!result.ok) return;
+      var status = subscriptionStatus(result.data);
+      if (result.data.found && status) {
         write(EMAIL_KEY, email);
+        write(STATUS_KEY, status);
+        write(PLAN_KEY, result.data.plan || "");
         if (result.data.checkout_session_id) write(SESSION_KEY, result.data.checkout_session_id);
+        showSubscription(result.data);
+      } else {
+        write(EMAIL_KEY, "");
+        hideSubscription();
       }
       render();
       refreshPlus();
@@ -168,6 +214,8 @@
 
   function logout() {
     write(EMAIL_KEY, "");
+    write(STATUS_KEY, "");
+    write(PLAN_KEY, "");
     var finish = function () { location.reload(); };
     if (!client) {
       finish();
@@ -390,9 +438,10 @@
     currentEmail = email;
     currentAccessToken = session && session.access_token ? String(session.access_token) : "";
     render();
-    if (email) syncPremium(email);
+    if (email && currentAccessToken) syncPremium(email);
     else {
       write(EMAIL_KEY, "");
+      hideSubscription();
       refreshPlus();
     }
   }
@@ -411,9 +460,18 @@
     });
   }
 
+  function settle(clientOrNull) {
+    authSettled = true;
+    if (readyResolve) readyResolve(clientOrNull);
+  }
+
   function boot() {
     captureArrival();
     if (arrivalError) showBanner(arrivalError, true);
+    var cachedStatus = read(STATUS_KEY);
+    if (read(EMAIL_KEY) && (cachedStatus === "active" || cachedStatus === "trialing")) {
+      showSubscription({ status: cachedStatus, plan: read(PLAN_KEY), portal_url: portalHref() });
+    }
     render();
     if (!global.supabase || !global.supabase.createClient || !global.LlamaAuthMessages) {
       showBanner("Sign-in failed to load.", true);
@@ -433,6 +491,7 @@
           currentEmail = "";
           currentAccessToken = "";
           write(EMAIL_KEY, "");
+          hideSubscription();
           render();
           refreshPlus();
           return;
@@ -449,16 +508,64 @@
           showBanner("Email confirmed. You're signed in as " + session.user.email + ".", false);
         }
         cleanAuthUrl();
-        if (readyResolve) readyResolve(client);
+        settle(client);
       });
     }).catch(function () {
       showBanner("Sign-in is unavailable right now.", true);
-      if (readyResolve) readyResolve(null);
+      settle(null);
     });
   }
 
   function whenReady() {
     return readyPromise;
+  }
+
+  function subscriberVisible() {
+    var card = document.getElementById("subscriber-card");
+    return !!(card && !card.hidden);
+  }
+
+  function openPortalInstead() {
+    var manage = document.getElementById("manage-subscription");
+    var href = (manage && manage.getAttribute("href")) || portalHref();
+    if (href && href.indexOf("/api/portal") !== -1) location.href = href;
+  }
+
+  function startSignedInCheckout(link) {
+    fetch(link.href, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + currentAccessToken }
+    }).then(function (res) {
+      return res.text().then(function (text) {
+        var data = {};
+        try { data = text ? JSON.parse(text) : {}; } catch (err) { data = {}; }
+        return { ok: res.ok, status: res.status, data: data };
+      });
+    }).then(function (result) {
+      if (result.data && result.data.already_subscribed) {
+        var status = subscriptionStatus(result.data) || "active";
+        write(EMAIL_KEY, currentEmail);
+        write(STATUS_KEY, status);
+        write(PLAN_KEY, result.data.plan || "");
+        showSubscription({
+          status: status,
+          plan: result.data.plan,
+          portal_url: result.data.portal_url || portalHref()
+        });
+        render();
+        refreshPlus();
+        if (result.data.portal_url) location.href = result.data.portal_url;
+        else openPortalInstead();
+        return;
+      }
+      if (result.ok && result.data.url) {
+        location.href = result.data.url;
+        return;
+      }
+      showBanner(result.data && result.data.error ? result.data.error : "We couldn't open checkout. Please try again.", true);
+    }).catch(function () {
+      showBanner("We couldn't open checkout. Please try again.", true);
+    });
   }
 
   document.addEventListener("click", function (event) {
@@ -470,20 +577,30 @@
       return;
     }
     var link = event.target && event.target.closest && event.target.closest(".subscribe-link");
-    if (!link || !currentAccessToken || link.getAttribute("data-placeholder") === "true") return;
+    if (!link || link.getAttribute("data-placeholder") === "true") return;
     if (!link.href || link.href.indexOf("/api/checkout") === -1) return;
-    event.preventDefault();
-    fetch(link.href, {
-      method: "POST",
-      headers: { Authorization: "Bearer " + currentAccessToken }
-    }).then(function (res) {
-      return res.json().then(function (data) { return { ok: res.ok, data: data || {} }; });
-    }).then(function (result) {
-      if (result.ok && result.data.url) location.href = result.data.url;
-      else location.href = link.href;
-    }).catch(function () {
+
+    function decide() {
+      if (subscriberVisible()) {
+        openPortalInstead();
+        return;
+      }
+      if (currentAccessToken) {
+        startSignedInCheckout(link);
+        return;
+      }
       location.href = link.href;
-    });
+    }
+
+    if (!authSettled) {
+      event.preventDefault();
+      whenReady().then(decide);
+      return;
+    }
+    if (currentAccessToken || subscriberVisible()) {
+      event.preventDefault();
+      decide();
+    }
   });
 
   // A confirmation link only changes the hash when this site is already open.
