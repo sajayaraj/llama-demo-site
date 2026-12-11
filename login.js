@@ -8,6 +8,9 @@
 
   var client = null;
   var currentEmail = "";
+  var currentAccessToken = "";
+  var readyResolve = null;
+  var readyPromise = new Promise(function (resolve) { readyResolve = resolve; });
   var mode = "signin";
   var modal;
   var message;
@@ -18,6 +21,7 @@
   var passwordInput;
   var switchText;
   var switchButton;
+  var magicButton;
   var arrivalError = "";
   var arrivedWithToken = false;
 
@@ -155,6 +159,11 @@
       area.appendChild(out);
       slot.appendChild(area);
     }
+    var freeButtons = document.querySelectorAll("[data-free-start]");
+    for (var f = 0; f < freeButtons.length; f++) {
+      freeButtons[f].textContent = currentEmail ? "You're signed in" : "Get started free";
+      freeButtons[f].disabled = !!currentEmail;
+    }
   }
 
   function logout() {
@@ -179,14 +188,49 @@
     if (title) title.textContent = mode === "signup" ? "Create your account" : "Log in";
     if (note) {
       note.textContent = mode === "signup"
-        ? "Use the email you want on your Llama account. We send a confirmation link that brings you back here."
-        : "Sign in with the email and password on your Llama account.";
+        ? "Use the email you want on your Llama account. We send a confirmation link that brings you back here and signs you in."
+        : "Use your password, or email yourself a sign-in link. An account from checkout uses the email you paid with.";
     }
     if (submitButton) submitButton.textContent = mode === "signup" ? "Create account" : "Sign in";
     if (switchText) switchText.textContent = mode === "signup" ? "Already have an account? " : "New here? ";
     if (switchButton) switchButton.textContent = mode === "signup" ? "Sign in" : "Create an account";
     if (passwordInput) passwordInput.autocomplete = mode === "signup" ? "new-password" : "current-password";
+    if (magicButton) magicButton.hidden = mode !== "signin";
     showMessage("", "");
+  }
+
+  function openSignup() {
+    ensureModal();
+    setMode("signup");
+    modal.hidden = false;
+    if (emailInput) emailInput.focus();
+  }
+
+  function sendMagicLink() {
+    var email = emailInput ? emailInput.value.trim() : "";
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showMessage("Enter a valid email address.", "error");
+      return;
+    }
+    if (!client) {
+      showMessage("Sign-in is still loading. Try again in a moment.", "error");
+      return;
+    }
+    magicButton.disabled = true;
+    client.auth.signInWithOtp({
+      email: email,
+      options: { emailRedirectTo: global.LlamaAuthMessages.confirmationRedirect(location.origin) }
+    }).then(function (result) {
+      if (result && result.error) {
+        showMessage(global.LlamaAuthMessages.messageFor(result.error), "error");
+        return;
+      }
+      showMessage(global.LlamaAuthMessages.MAGIC_LINK, "info");
+    }).catch(function () {
+      showMessage("We could not send that sign-in link. Try again.", "error");
+    }).then(function () {
+      if (magicButton) magicButton.disabled = false;
+    });
   }
 
   function openModal() {
@@ -307,6 +351,12 @@
     switchRow.appendChild(switchText);
     switchRow.appendChild(switchButton);
 
+    magicButton = document.createElement("button");
+    magicButton.type = "button";
+    magicButton.className = "login-magic";
+    magicButton.textContent = "Email me a sign-in link";
+    magicButton.addEventListener("click", sendMagicLink);
+
     var close = document.createElement("button");
     close.type = "button";
     close.className = "login-close";
@@ -325,6 +375,7 @@
     card.appendChild(form);
     card.appendChild(message);
     card.appendChild(switchRow);
+    card.appendChild(magicButton);
     card.appendChild(close);
     modal.appendChild(card);
     document.body.appendChild(modal);
@@ -337,6 +388,7 @@
   function applySession(session) {
     var email = session && session.user && session.user.email ? String(session.user.email) : "";
     currentEmail = email;
+    currentAccessToken = session && session.access_token ? String(session.access_token) : "";
     render();
     if (email) syncPremium(email);
     else {
@@ -379,6 +431,7 @@
       client.auth.onAuthStateChange(function (event, session) {
         if (event === "SIGNED_OUT") {
           currentEmail = "";
+          currentAccessToken = "";
           write(EMAIL_KEY, "");
           render();
           refreshPlus();
@@ -396,11 +449,42 @@
           showBanner("Email confirmed. You're signed in as " + session.user.email + ".", false);
         }
         cleanAuthUrl();
+        if (readyResolve) readyResolve(client);
       });
     }).catch(function () {
       showBanner("Sign-in is unavailable right now.", true);
+      if (readyResolve) readyResolve(null);
     });
   }
+
+  function whenReady() {
+    return readyPromise;
+  }
+
+  document.addEventListener("click", function (event) {
+    var free = event.target && event.target.closest && event.target.closest("[data-free-start]");
+    if (free) {
+      event.preventDefault();
+      if (currentEmail || free.disabled) return;
+      openSignup();
+      return;
+    }
+    var link = event.target && event.target.closest && event.target.closest(".subscribe-link");
+    if (!link || !currentAccessToken || link.getAttribute("data-placeholder") === "true") return;
+    if (!link.href || link.href.indexOf("/api/checkout") === -1) return;
+    event.preventDefault();
+    fetch(link.href, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + currentAccessToken }
+    }).then(function (res) {
+      return res.json().then(function (data) { return { ok: res.ok, data: data || {} }; });
+    }).then(function (result) {
+      if (result.ok && result.data.url) location.href = result.data.url;
+      else location.href = link.href;
+    }).catch(function () {
+      location.href = link.href;
+    });
+  });
 
   // A confirmation link only changes the hash when this site is already open.
   // Supabase reads that hash on a fresh load, so reload once to pick it up.
@@ -413,6 +497,18 @@
 
   global.LlamaAccount = {
     refresh: render,
+    whenReady: whenReady,
+    accessToken: function () { return currentAccessToken; },
+    claimCheckout: function (tokenHash, type) {
+      if (!client || !tokenHash) return Promise.reject(new Error("Sign-in is not ready."));
+      return client.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: type || "magiclink"
+      }).then(function (result) {
+        if (result && result.error) throw result.error;
+        return result && result.data;
+      });
+    },
     rememberEmail: function (email) {
       if (email) write(EMAIL_KEY, String(email).trim().toLowerCase());
       render();

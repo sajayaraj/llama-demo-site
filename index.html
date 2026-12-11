@@ -94,7 +94,7 @@
   .btn-small { padding: 8px 16px; font-size: 14px; }
 
   /* Hero */
-  .hero { padding: 84px 0 72px; text-align: center; }
+  .hero { padding: 72px 0 36px; text-align: center; }
   .eyebrow {
     display: inline-block; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
     color: var(--teal); background: #e2f0ed; padding: 6px 14px; border-radius: 999px; margin-bottom: 20px;
@@ -116,7 +116,7 @@
   .feature p { margin: 0; color: var(--muted); }
 
   /* Pricing */
-  .pricing { padding: 80px 0; }
+  .pricing { padding: 28px 0 72px; }
   .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 400px)); gap: 28px; justify-content: center; }
   .plan { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 34px; display: flex; flex-direction: column; box-shadow: 0 6px 24px rgba(16,42,46,.05); }
   .plan.plus { border: 2px solid var(--teal); position: relative; }
@@ -142,6 +142,7 @@
   .plan li { padding: 7px 0 7px 28px; position: relative; }
   .plan li::before { content: "✓"; position: absolute; left: 0; color: var(--teal); font-weight: 700; }
   .plan .btn { width: 100%; }
+  .plan .btn:disabled { opacity: .72; cursor: default; }
   .trial-line { text-align: center; font-size: 14px; color: var(--muted); margin-top: 12px; min-height: 20px; }
 
   /* Placeholder notice */
@@ -159,7 +160,7 @@
 
   @media (max-width: 760px) {
     .nav-links a.hide-sm { display: none; }
-    .hero { padding: 56px 0 48px; }
+    .hero { padding: 40px 0 20px; }
     .feature-grid { grid-template-columns: 1fr; }
     .plans { grid-template-columns: 1fr; }
   }
@@ -169,13 +170,9 @@
 
 <header>
   <div class="container nav">
-    <a class="brand" href="#"><span class="logo" aria-hidden="true">🦙</span> Llama</a>
-    <nav class="nav-links">
-      <a class="hide-sm" href="#features">Features</a>
-      <a class="hide-sm" href="#llama-plus">Plus</a>
-      <a class="hide-sm" href="#pricing">Pricing</a>
+    <a class="brand" href="/"><span class="logo" aria-hidden="true">🦙</span> Llama</a>
+    <nav class="nav-links" aria-label="Account">
       <span data-login-slot></span>
-      <a class="btn btn-primary btn-small subscribe-link" href="#">Get Llama Plus</a>
     </nav>
   </div>
 </header>
@@ -193,35 +190,6 @@
       </div>
       <p class="hero-note">Free to start · Works in your browser · Built for travelers worldwide</p>
     </div>
-  </section>
-
-  <!-- Features -->
-  <section class="features" id="features">
-    <div class="container">
-      <h2 class="section-title">Plan less. Travel more.</h2>
-      <p class="section-sub">Llama handles the research so you can focus on the trip.</p>
-      <div class="feature-grid">
-        <div class="feature">
-          <div class="icon" aria-hidden="true">🗺️</div>
-          <h3>Personalized itineraries</h3>
-          <p>Share your dates, budget, and interests, and get a day-by-day plan tailored to how you like to travel.</p>
-        </div>
-        <div class="feature">
-          <div class="icon" aria-hidden="true">🔄</div>
-          <h3>Plans that adapt</h3>
-          <p>Delayed flight or surprise rain? Llama reshuffles your schedule and suggests nearby alternatives in seconds.</p>
-        </div>
-        <div class="feature">
-          <div class="icon" aria-hidden="true">🌍</div>
-          <h3>Local know-how</h3>
-          <p>Neighborhood guides, food picks, and practical tips from around the world, all in one place.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="plus-area" id="llama-plus" aria-labelledby="llama-plus-title">
-    <div class="container" id="llama-plus-root"></div>
   </section>
 
   <!-- Pricing -->
@@ -245,7 +213,7 @@
             <li>Basic destination guides</li>
             <li>Save one trip at a time</li>
           </ul>
-          <a class="btn btn-outline" href="#">Get started free</a>
+          <button type="button" class="btn btn-outline" data-free-start>Get started free</button>
           <div class="trial-line"></div>
         </div>
 
@@ -280,6 +248,35 @@
         <code>PAYMENT_LINK_URL</code> at the top of <code>index.html</code>.
       </div>
     </div>
+  </section>
+
+  <!-- Features -->
+  <section class="features" id="features">
+    <div class="container">
+      <h2 class="section-title">Plan less. Travel more.</h2>
+      <p class="section-sub">Llama handles the research so you can focus on the trip.</p>
+      <div class="feature-grid">
+        <div class="feature">
+          <div class="icon" aria-hidden="true">🗺️</div>
+          <h3>Personalized itineraries</h3>
+          <p>Share your dates, budget, and interests, and get a day-by-day plan tailored to how you like to travel.</p>
+        </div>
+        <div class="feature">
+          <div class="icon" aria-hidden="true">🔄</div>
+          <h3>Plans that adapt</h3>
+          <p>Delayed flight or surprise rain? Llama reshuffles your schedule and suggests nearby alternatives in seconds.</p>
+        </div>
+        <div class="feature">
+          <div class="icon" aria-hidden="true">🌍</div>
+          <h3>Local know-how</h3>
+          <p>Neighborhood guides, food picks, and practical tips from around the world, all in one place.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="plus-area" id="llama-plus" aria-labelledby="llama-plus-title">
+    <div class="container" id="llama-plus-root"></div>
   </section>
 </main>
 

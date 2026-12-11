@@ -5,6 +5,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   var EXISTING_ACCOUNT = 'An account with that email already exists. Sign in instead.';
   var CHECK_EMAIL = 'Check your email for a confirmation link. It brings you back to this site and signs you in.';
+  var MAGIC_LINK = 'Check your email for a sign-in link. It brings you back to this site and signs you in.';
   var WRONG_PASSWORD = 'That password is incorrect.';
   var WEAK_PASSWORD = 'Password should be at least 6 characters.';
   var CONFIRM_FIRST = 'Confirm your email before signing in. Check your inbox for the confirmation link.';
@@ -88,6 +89,7 @@
   return {
     EXISTING_ACCOUNT: EXISTING_ACCOUNT,
     CHECK_EMAIL: CHECK_EMAIL,
+    MAGIC_LINK: MAGIC_LINK,
     WRONG_PASSWORD: WRONG_PASSWORD,
     WEAK_PASSWORD: WEAK_PASSWORD,
     CONFIRM_FIRST: CONFIRM_FIRST,
