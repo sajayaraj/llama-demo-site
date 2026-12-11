@@ -18,6 +18,17 @@ function requestOrigin(req) {
   return `${proto}://${host}`;
 }
 
+// Stripe stores return_url and uses that exact URL as the portal's link back
+// to the site (https://docs.stripe.com/api/customer_portal/sessions/create).
+// A query string is part of the URL Stripe keeps. A hash is not a reliable
+// target: Stripe treats "#" as the start of a client-side fragment and drops
+// it when building a redirect (https://github.com/stripe/stripe-js/issues/368).
+// The home page reads ?from=portal, shows a welcome banner, and scrolls to
+// #llama-plus.
+function portalReturnUrl(req) {
+  return `${requestOrigin(req)}/?from=portal`;
+}
+
 function queryParam(req, name) {
   if (req.query && req.query[name] != null) {
     const value = req.query[name];
@@ -80,7 +91,7 @@ async function openPortalForEmail(req, res, email) {
     const stripe = new Stripe(secretKey);
     const portal = await stripe.billingPortal.sessions.create({
       customer,
-      return_url: `${requestOrigin(req)}/`,
+      return_url: portalReturnUrl(req),
     });
     if (!portal || !portal.url) throw new Error('Stripe did not return a Customer portal URL.');
     await record({ sessionId: row.checkout_session_id || null, result: 'redirect', httpStatus: 303 });
@@ -100,7 +111,7 @@ async function openPortalForEmail(req, res, email) {
   }
 }
 
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST');
     await record({ result: 'method not allowed', httpStatus: 405 });
@@ -159,7 +170,7 @@ module.exports = async function handler(req, res) {
 
     const portal = await stripe.billingPortal.sessions.create({
       customer,
-      return_url: `${requestOrigin(req)}/`,
+      return_url: portalReturnUrl(req),
     });
     if (!portal || !portal.url) {
       throw new Error('Stripe did not return a Customer portal URL.');
@@ -186,4 +197,7 @@ module.exports = async function handler(req, res) {
     await record({ sessionId, result: 'error', error: message, httpStatus: status });
     sendText(res, status, friendly);
   }
-};
+}
+
+handler.portalReturnUrl = portalReturnUrl;
+module.exports = handler;
