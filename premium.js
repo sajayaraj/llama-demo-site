@@ -41,6 +41,19 @@
     return node;
   }
 
+  function paymentSupport() {
+    var p = el("p", "payment-support");
+    p.appendChild(document.createTextNode("Questions or issues with your payment? Call "));
+    var tel = el("a", null, "(555) 010-0123");
+    tel.href = "tel:+1-555-010-0123";
+    p.appendChild(tel);
+    p.appendChild(document.createTextNode(" or email "));
+    var mail = el("a", null, "support@example.com");
+    mail.href = "mailto:support@example.com";
+    p.appendChild(mail);
+    return p;
+  }
+
   function remember(sessionId) {
     if (!sessionId) return;
     try { localStorage.setItem(STORAGE_KEY, sessionId); } catch (err) {}
@@ -70,6 +83,7 @@
       manage.appendChild(link);
       head.appendChild(manage);
     }
+    if (opts.support !== false) head.appendChild(paymentSupport());
 
     var stage = el("div", "plus-stage" + (locked ? " is-locked" : "") + (opts.animate ? " is-celebrate" : ""));
     var grid = el("div", "plus-grid");
@@ -105,6 +119,39 @@
 
   function loginEmail() {
     try { return localStorage.getItem("llama.login_email") || ""; } catch (err) { return ""; }
+  }
+
+  function welcomeFromPortal(section) {
+    if (!section) return;
+    var params;
+    try { params = new URLSearchParams(location.search); } catch (err) { return; }
+    if (params.get("from") !== "portal") return;
+    if (document.getElementById("portal-return")) return;
+
+    var banner = el("div", "portal-return");
+    banner.id = "portal-return";
+    banner.setAttribute("role", "status");
+    var text = el("p");
+    text.appendChild(el("strong", null, "Welcome back to Llama."));
+    text.appendChild(document.createTextNode(" Your subscription is right here."));
+    banner.appendChild(text);
+
+    var container = section.querySelector(".container");
+    var root = document.getElementById("llama-plus-root");
+    if (container && root && container.contains(root)) container.insertBefore(banner, root);
+    else if (container) container.insertBefore(banner, container.firstChild);
+    else section.insertBefore(banner, section.firstChild);
+
+    var reduce = false;
+    try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (err) {}
+    var scroll = function () {
+      section.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(function () { requestAnimationFrame(scroll); });
+    } else {
+      scroll();
+    }
   }
 
   function watchIndex(root) {
@@ -165,6 +212,7 @@
     remember: remember,
     read: read,
     mount: mount,
-    watchIndex: watchIndex
+    watchIndex: watchIndex,
+    welcomeFromPortal: welcomeFromPortal
   };
 })(window);
