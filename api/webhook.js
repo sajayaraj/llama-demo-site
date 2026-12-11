@@ -1,5 +1,6 @@
 const Stripe = require('stripe');
 const subscribers = require('../db/subscribers');
+const { PAYMENT_EVENTS, paymentRows } = require('../lib/payment-events');
 
 const PREMIUM_STATUSES = new Set(['trialing', 'active']);
 
@@ -110,13 +111,14 @@ async function onPaymentFailed(invoice) {
   });
 }
 
-const HANDLED_EVENTS = new Set([
-  'checkout.session.completed',
-  'customer.subscription.created',
-  'customer.subscription.updated',
-  'customer.subscription.deleted',
-  'invoice.payment_failed',
-]);
+const HANDLED_EVENTS = new Set(
+  [
+    'checkout.session.completed',
+    'customer.subscription.created',
+    'customer.subscription.updated',
+    'customer.subscription.deleted',
+  ].concat(PAYMENT_EVENTS)
+);
 
 function objectIdFromEvent(event) {
   const object = event && event.data && event.data.object;
@@ -138,6 +140,26 @@ async function recordWebhook(entry) {
     await subscribers.logWebhookEvent(entry);
   } catch (err) {
     console.error('webhook log failed', err && err.message ? err.message : err);
+  }
+}
+
+// Payment inserts never change the HTTP response. A subscriber update can
+// still fail on its own; the payment row is recorded either way.
+async function recordPayment(stripe, event) {
+  let rows = [];
+  try {
+    rows = await paymentRows(event, stripe);
+  } catch (err) {
+    console.error('payment log failed', err && err.message ? err.message : err);
+    return;
+  }
+  for (let i = 0; i < rows.length; i++) {
+    if (!rows[i] || !rows[i].stripeObjectId) continue;
+    try {
+      await subscribers.upsertPayment(rows[i]);
+    } catch (err) {
+      console.error('payment log failed', err && err.message ? err.message : err);
+    }
   }
 }
 
@@ -214,20 +236,18 @@ async function handler(req, res) {
 
   console.log('stripe webhook', event.type);
   const objectId = objectIdFromEvent(event);
-
+  const stripe = new Stripe(secretKey);
+  let handlerError = null;
   try {
-    const stripe = new Stripe(secretKey);
     await handleEvent(stripe, event);
-    await recordWebhook({
-      stripeEventId: event.id || null,
-      type: event.type,
-      status: HANDLED_EVENTS.has(event.type) ? 'processed' : 'ignored',
-      objectId,
-      httpStatus: 200,
-    });
-    sendJson(res, 200, { received: true });
   } catch (err) {
-    const message = err && err.message ? err.message : 'Unknown error';
+    handlerError = err;
+  }
+
+  await recordPayment(stripe, event);
+
+  if (handlerError) {
+    const message = handlerError.message ? handlerError.message : 'Unknown error';
     console.error('stripe webhook failed', event.type, message);
     await recordWebhook({
       stripeEventId: event.id || null,
@@ -238,7 +258,17 @@ async function handler(req, res) {
       httpStatus: 500,
     });
     sendJson(res, 500, { error: `Could not record the subscription. ${message}` });
+    return;
   }
+
+  await recordWebhook({
+    stripeEventId: event.id || null,
+    type: event.type,
+    status: HANDLED_EVENTS.has(event.type) ? 'processed' : 'ignored',
+    objectId,
+    httpStatus: 200,
+  });
+  sendJson(res, 200, { received: true });
 }
 
 module.exports = handler;

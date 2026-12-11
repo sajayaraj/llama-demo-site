@@ -245,8 +245,85 @@ async function listRecentLogs() {
   };
 }
 
+async function upsertPayment(row) {
+  if (!row || !row.stripeObjectId) {
+    throw new Error('Cannot record a payment without a Stripe object id.');
+  }
+
+  const sql = getSql();
+  await ensureSchema(sql);
+  await sql.query(
+    `
+    INSERT INTO payments (
+      stripe_object_id,
+      event_type,
+      status,
+      amount,
+      currency,
+      stripe_customer_id,
+      subscription_id,
+      invoice_id,
+      payment_intent_id,
+      charge_id,
+      failure_code,
+      failure_message,
+      dispute_reason,
+      dispute_status,
+      stripe_event_id,
+      stripe_event_created,
+      livemode,
+      updated_at
+    ) VALUES (
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+      $11, $12, $13, $14, $15, $16, $17, now()
+    )
+    ON CONFLICT (stripe_object_id) DO UPDATE SET
+      event_type = EXCLUDED.event_type,
+      status = EXCLUDED.status,
+      amount = COALESCE(EXCLUDED.amount, payments.amount),
+      currency = COALESCE(EXCLUDED.currency, payments.currency),
+      stripe_customer_id = COALESCE(EXCLUDED.stripe_customer_id, payments.stripe_customer_id),
+      subscription_id = COALESCE(EXCLUDED.subscription_id, payments.subscription_id),
+      invoice_id = COALESCE(EXCLUDED.invoice_id, payments.invoice_id),
+      payment_intent_id = COALESCE(EXCLUDED.payment_intent_id, payments.payment_intent_id),
+      charge_id = COALESCE(EXCLUDED.charge_id, payments.charge_id),
+      failure_code = COALESCE(EXCLUDED.failure_code, payments.failure_code),
+      failure_message = COALESCE(EXCLUDED.failure_message, payments.failure_message),
+      dispute_reason = COALESCE(EXCLUDED.dispute_reason, payments.dispute_reason),
+      dispute_status = COALESCE(EXCLUDED.dispute_status, payments.dispute_status),
+      stripe_event_id = EXCLUDED.stripe_event_id,
+      stripe_event_created = COALESCE(EXCLUDED.stripe_event_created, payments.stripe_event_created),
+      livemode = EXCLUDED.livemode,
+      updated_at = now()
+    WHERE payments.stripe_event_created IS NULL
+       OR EXCLUDED.stripe_event_created IS NULL
+       OR EXCLUDED.stripe_event_created >= payments.stripe_event_created
+    `,
+    [
+      row.stripeObjectId,
+      row.eventType,
+      row.status,
+      row.amount == null ? null : row.amount,
+      row.currency || null,
+      row.stripeCustomerId || null,
+      row.subscriptionId || null,
+      row.invoiceId || null,
+      row.paymentIntentId || null,
+      row.chargeId || null,
+      scrub(row.failureCode),
+      scrub(row.failureMessage),
+      row.disputeReason || null,
+      row.disputeStatus || null,
+      row.stripeEventId || null,
+      row.stripeEventCreated || null,
+      Boolean(row.livemode),
+    ]
+  );
+}
+
 module.exports = {
   upsertSubscriber,
+  upsertPayment,
   findByCheckoutSessionId,
   findLatestByEmail,
   logWebhookEvent,

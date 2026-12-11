@@ -72,19 +72,48 @@ The built-in mailer only delivers to members of the Supabase organization, and o
 
 `npm test` checks the webhook signature, the sign-in messages, the public config, and the checkout sign-in rules. `npm run bundle-auth` rebuilds `vendor/supabase.js` from `@supabase/supabase-js` after a version bump.
 
-1. In the Vercel project, open **Storage**, create a **Neon Postgres** database, and connect it to this project. A default connection sets `DATABASE_URL`. This project's Neon integration uses the `STORAGE` prefix, so the connection string is `STORAGE_URL`. The app reads `DATABASE_URL`, then `STORAGE_URL`. `subscribers`, `webhook_events`, and `api_logs` are created on first use (`db/schema.sql`). You do not need to run that file by hand.
+1. In the Vercel project, open **Storage**, create a **Neon Postgres** database, and connect it to this project. A default connection sets `DATABASE_URL`. This project's Neon integration uses the `STORAGE` prefix, so the connection string is `STORAGE_URL`. The app reads `DATABASE_URL`, then `STORAGE_URL`. `subscribers`, `webhook_events`, `api_logs`, and `payments` are created on first use (`db/schema.sql`). You do not need to run that file by hand. To create `payments` yourself in the Neon SQL editor, run the `payments` statements from `db/schema.sql`.
 2. In the Stripe Dashboard, open **Developers → Webhooks → Add endpoint**. Set the endpoint URL to `https://llama-demo-site.vercel.app/api/webhook` and select these events:
    - `checkout.session.completed`
    - `customer.subscription.created`
    - `customer.subscription.updated`
    - `customer.subscription.deleted`
    - `invoice.payment_failed`
+   - `invoice.paid`
+   - `payment_intent.payment_failed`
+   - `charge.refunded`
+   - `refund.created`
+   - `refund.updated`
+   - `refund.failed`
+   - `charge.dispute.created`
+   - `charge.dispute.updated`
+   - `charge.dispute.closed`
 3. Copy the endpoint signing secret into the Vercel environment variable `STRIPE_WEBHOOK_SECRET`, then redeploy.
 
 To test locally, forward events at the Stripe CLI (use the `whsec_...` secret it prints as `STRIPE_WEBHOOK_SECRET`):
 
 ```
 stripe listen --forward-to localhost:3000/api/webhook
+```
+
+## Payments
+
+`/api/webhook` upserts one `payments` row per outcome. A paid subscription invoice is stored from `invoice.paid` (the Checkout session and `payment_intent.succeeded` are the same payment, so they are not stored again). A failed attempt is one row keyed by the PaymentIntent: `invoice.payment_failed` and `payment_intent.payment_failed` update that row, including the failure code and message. Refunds are one row per refund id (`refund.created`, `refund.updated`, `refund.failed`, and `charge.refunded` when the charge includes the refund). Dispute created, updated, and closed update the same dispute row, including the reason and status. Delivering an event again updates that row. Amounts are minor units. If the insert fails, the error is logged and the webhook response is unchanged. Signature verification is unchanged.
+
+Checkout includes a 2-day trial, so the first invoice is often $0 and does not charge the card. In the Stripe Dashboard, open the subscription and end the trial (or advance a test clock) before expecting a charge, a decline, or a dispute. Use any future expiry and any CVC.
+
+- `4242 4242 4242 4242` — the renewal charge succeeds. `invoice.paid` upserts a row with status `paid`.
+- `4000 0000 0000 0341` — the card attaches, and the renewal charge fails. The two failure events upsert one row with status `failed` and a failure code.
+- `4000 0000 0000 0259` — the charge succeeds and Stripe opens a fraudulent dispute during the payment. `charge.dispute.created` upserts a row with reason `fraudulent`. In the dispute's evidence, submit `winning_evidence` or `losing_evidence` to close it; `charge.dispute.closed` updates that same row.
+
+Refund a successful charge from the Dashboard. `refund.created` and `charge.refunded` upsert one row for that refund id. `refund.updated` and `refund.failed` change its status.
+
+```sql
+SELECT stripe_object_id, event_type, status, amount, currency,
+       failure_code, dispute_reason, dispute_status, stripe_event_id
+FROM payments
+ORDER BY id DESC
+LIMIT 20;
 ```
 
 ## Request logs
