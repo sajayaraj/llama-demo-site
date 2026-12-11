@@ -269,7 +269,9 @@
   </section>
 
   <section class="plus-area" id="llama-plus" aria-labelledby="llama-plus-title">
-    <div class="container" id="llama-plus-root"></div>
+    <div class="container">
+      <div id="llama-plus-root"></div>
+    </div>
   </section>
 </main>
 
@@ -277,6 +279,9 @@
   <div class="container footer-inner">
     <div><strong>Llama Inc.</strong> · AI travel planning</div>
     <div>Demo website for an interview exercise. Fictional company; no real purchases are made.</div>
+  </div>
+  <div class="container footer-support">
+    <p class="payment-support">Questions or issues with your payment? Call <a href="tel:+1-555-010-0123">(555) 010-0123</a> or email <a href="mailto:support@example.com">support@example.com</a></p>
   </div>
 </footer>
 
@@ -390,6 +395,7 @@
 <script src="auth-messages.js"></script>
 <script src="login.js"></script>
 <script>
+  LlamaPlus.welcomeFromPortal(document.getElementById("llama-plus"));
   LlamaPlus.watchIndex(document.getElementById("llama-plus-root"));
 </script>
 </body>
