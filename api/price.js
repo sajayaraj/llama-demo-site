@@ -1,8 +1,7 @@
 const Stripe = require('stripe');
+const { MONTHLY_PRICE_ID, YEARLY_USD_MAJOR, activeYearlyPrice } = require('../lib/llama-prices');
 
-const MONTHLY_PRICE_ID = 'price_1UkSHBBuLl8i1vUwA0AnMbgF';
-const YEARLY_PRODUCT_ID = 'prod_Vm5tQx9cE0Z88W';
-const USD = { monthly: 89, yearly: 800 };
+const USD = { monthly: 89, yearly: YEARLY_USD_MAJOR };
 const CACHE_MS = 60 * 1000;
 const EUROZONE = new Set([
   'AT', 'BE', 'BG', 'HR', 'CY', 'EE', 'FI', 'FR', 'DE', 'GR', 'IE', 'IT',
@@ -68,18 +67,13 @@ async function eurPerUsd() {
 }
 
 async function yearlyPrice(stripe) {
-  const listed = await stripe.prices.list({
-    product: YEARLY_PRODUCT_ID,
-    active: true,
-    limit: 100,
-    expand: ['data.currency_options'],
-  });
-  const yearly = (listed.data || []).find((price) => price.recurring && price.recurring.interval === 'year');
-  if (yearly) return yearly;
-  const product = await stripe.products.retrieve(YEARLY_PRODUCT_ID);
-  const id = typeof product.default_price === 'string' ? product.default_price : product.default_price && product.default_price.id;
-  if (!id) throw new Error('No yearly price found.');
-  return stripe.prices.retrieve(id, { expand: ['currency_options'] });
+  try {
+    return await activeYearlyPrice(stripe, { expand: ['data.currency_options'] });
+  } catch (err) {
+    // A missing yearly Price must not be replaced by the product's monthly default.
+    if (err && err.code === 'missing_yearly_price') return null;
+    throw err;
+  }
 }
 
 function usdPayload(country) {
