@@ -40,6 +40,13 @@
   font: inherit; font-weight: 700; cursor: pointer;
 }
 .login-switch button:hover { color: var(--teal-dark, #0a4f49); }
+.login-magic {
+  display: block; margin-top: 8px; background: none; border: 0; padding: 0;
+  color: var(--teal, #0f6b62); font: inherit; font-weight: 700; cursor: pointer;
+}
+.login-magic:hover { color: var(--teal-dark, #0a4f49); }
+.login-magic[hidden] { display: none !important; }
+.login-magic:disabled { opacity: .65; cursor: wait; }
 .login-close { margin-top: 12px; background: none; border: 0; color: var(--muted, #4f6669); font: inherit; cursor: pointer; }
 .auth-banner { position: sticky; top: 0; z-index: 20; padding: 12px 24px; text-align: center; font-size: 15px; background: #e2f0ed; color: var(--ink, #102a2e); }
 .auth-banner.is-error { background: #fff1ec; color: #8a2b1a; }

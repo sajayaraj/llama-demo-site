@@ -71,7 +71,6 @@
     <a class="brand" href="/"><span class="logo" aria-hidden="true">🦙</span> Llama</a>
     <div class="nav-actions">
       <span data-login-slot></span>
-      <a class="btn btn-primary btn-small" href="/#pricing">Get Llama Plus</a>
     </div>
   </div>
 </header>
@@ -128,6 +127,27 @@
 
   if (sessionId) LlamaPlus.remember(sessionId);
   if (window.LlamaAccount) LlamaAccount.refresh();
+
+  function claimAccount() {
+    if (!sessionId || !window.LlamaAccount || !LlamaAccount.whenReady) return;
+    LlamaAccount.whenReady().then(function () {
+      var headers = { "Content-Type": "application/json" };
+      var token = LlamaAccount.accessToken && LlamaAccount.accessToken();
+      if (token) headers.Authorization = "Bearer " + token;
+      return fetch("/api/checkout-account", {
+        method: "POST",
+        headers: headers,
+        body: JSON.stringify({ session_id: sessionId })
+      });
+    }).then(function (res) {
+      if (!res) return null;
+      return res.json().then(function (data) { return { ok: res.ok, data: data || {} }; });
+    }).then(function (result) {
+      if (!result || !result.ok || !result.data || result.data.already_signed_in || !result.data.token_hash) return null;
+      return LlamaAccount.claimCheckout(result.data.token_hash, result.data.type);
+    }).catch(function () {});
+  }
+  claimAccount();
 
   function showHappy(data) {
     if (mode === "happy") return;

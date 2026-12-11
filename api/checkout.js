@@ -1,4 +1,6 @@
 const Stripe = require('stripe');
+const { customerEmailForCheckout } = require('../lib/checkout-account');
+const { bearerToken, userFromRequest } = require('../lib/supabase-user');
 
 const MONTHLY_PRICE_ID = 'price_1UkSHBBuLl8i1vUwA0AnMbgF';
 const YEARLY_PRODUCT_ID = 'prod_Vm5tQx9cE0Z88W';
@@ -25,6 +27,13 @@ function sendText(res, status, message) {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.end(message);
+}
+
+function sendJson(res, status, body) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(body));
 }
 
 function queryParam(req, name) {
@@ -73,15 +82,6 @@ async function priceForPlan(stripe, plan) {
   throw new Error('No yearly price found for Llama Plus.');
 }
 
-// Test-mode Adaptive Pricing location. https://docs.stripe.com/payments/currencies/localize-prices/adaptive-pricing
-// The address is a normal customer email, so the webhook can store it on subscribers.
-function testLocationEmail(req, secretKey) {
-  if (!String(secretKey).startsWith('sk_test_')) return null;
-  const country = countryParam(req).trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(country)) return null;
-  return `test+location_${country}@example.com`;
-}
-
 module.exports = async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST');
@@ -102,18 +102,30 @@ module.exports = async function handler(req, res) {
 
     const origin = requestOrigin(req);
     const stripe = new Stripe(secretKey);
+    let signedIn = null;
+    if (bearerToken(req)) {
+      signedIn = await userFromRequest(req);
+      if (!signedIn && req.method === 'POST') {
+        sendJson(res, 401, { error: 'Sign in again before checkout.' });
+        return;
+      }
+    }
     const sessionParams = {
       mode: 'subscription',
       line_items: [{ price: await priceForPlan(stripe, selectedPlan(req)), quantity: 1 }],
       subscription_data: { trial_period_days: 2 },
-      // Checkout stays open without an account so the existing Subscribe links
-      // keep working. The Supabase user is not attached to the Stripe session.
-      client_reference_id: 'demo-user',
+      // Anonymous GET links stay open. A verified sign-in on POST attaches that account.
+      client_reference_id: signedIn ? signedIn.id : 'demo-user',
       metadata: { app: 'llama' },
       success_url: `${origin}/success.html?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/#pricing`,
     };
-    const customerEmail = testLocationEmail(req, secretKey);
+    if (signedIn) sessionParams.metadata.supabase_user_id = signedIn.id;
+    const customerEmail = customerEmailForCheckout({
+      secretKey,
+      country: countryParam(req),
+      signedInEmail: signedIn && signedIn.email,
+    });
     if (customerEmail) sessionParams.customer_email = customerEmail;
     const session = await stripe.checkout.sessions.create(sessionParams);
 
@@ -121,6 +133,10 @@ module.exports = async function handler(req, res) {
       throw new Error('Stripe did not return a Checkout URL.');
     }
 
+    if (req.method === 'POST') {
+      sendJson(res, 200, { url: session.url });
+      return;
+    }
     res.statusCode = 303;
     res.setHeader('Location', session.url);
     res.setHeader('Cache-Control', 'no-store');
