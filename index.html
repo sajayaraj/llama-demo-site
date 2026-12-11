@@ -142,6 +142,21 @@
   .plan .btn { width: 100%; }
   .plan .btn:disabled { opacity: .72; cursor: default; }
   .trial-line { text-align: center; font-size: 14px; color: var(--muted); margin-top: 12px; min-height: 20px; }
+  .plans[hidden], .subscriber-card[hidden] { display: none !important; }
+  .subscriber-card {
+    max-width: 480px; margin: 0 auto; background: var(--card); border: 2px solid var(--teal);
+    border-radius: 22px; padding: 34px; position: relative;
+    box-shadow: 0 6px 24px rgba(16,42,46,.05);
+  }
+  .subscriber-card .badge {
+    display: inline-block; background: var(--teal); color: #fff; font-size: 13px; font-weight: 700;
+    padding: 4px 12px; border-radius: 999px; letter-spacing: .04em; text-transform: uppercase;
+  }
+  .subscriber-card .badge.is-trialing { background: var(--coral); }
+  .subscriber-card h3 { margin: 14px 0 6px; font-size: 24px; }
+  .subscriber-card .status-line { margin: 0 0 8px; color: var(--teal); font-weight: 700; }
+  .subscriber-card .current-plan { margin: 0 0 22px; color: var(--muted); }
+  .subscriber-card .btn { width: 100%; }
 
   /* Placeholder notice */
   .placeholder-note {
@@ -189,7 +204,15 @@
   <section class="pricing" id="pricing">
     <div class="container">
       <h2 class="section-title">Simple pricing</h2>
-      <p class="section-sub">Start free. Upgrade to Llama Plus whenever you're ready.</p>
+      <p class="section-sub" aria-live="polite">Start free. Upgrade to Llama Plus whenever you're ready.</p>
+
+      <div class="subscriber-card" id="subscriber-card" hidden>
+        <span class="badge" id="subscriber-badge">Active</span>
+        <h3 id="subscriber-heading">Llama Plus</h3>
+        <p class="status-line" id="subscriber-status">Llama Plus is active.</p>
+        <p class="current-plan" id="subscriber-plan">Current plan</p>
+        <a class="btn btn-primary" id="manage-subscription" href="/api/portal">Manage subscription</a>
+      </div>
 
       <div class="plans">
         <!-- Free -->
@@ -376,6 +399,50 @@
     });
   });
   applyPlan(selectedPlan);
+
+  var pricingTitle = document.querySelector("#pricing .section-title");
+  var pricingSub = document.querySelector("#pricing .section-sub");
+  var defaultPricingTitle = pricingTitle ? pricingTitle.textContent : "Simple pricing";
+  var defaultPricingSub = pricingSub ? pricingSub.textContent : "";
+
+  window.showLlamaSubscription = function (state) {
+    var card = document.getElementById("subscriber-card");
+    var plans = document.querySelector("#pricing .plans");
+    if (!card || !plans) return;
+    var status = state && String(state.status || "").toLowerCase() === "trialing" ? "trialing" : "active";
+    var planKey = state && String(state.plan || "").toLowerCase();
+    var planName = planKey === "yearly" ? "Yearly" : planKey === "monthly" ? "Monthly" : "Llama Plus";
+    var badge = document.getElementById("subscriber-badge");
+    if (badge) {
+      badge.textContent = status === "trialing" ? "Trialing" : "Active";
+      badge.className = "badge" + (status === "trialing" ? " is-trialing" : "");
+    }
+    var statusLine = document.getElementById("subscriber-status");
+    if (statusLine) {
+      statusLine.textContent = status === "trialing" ? "Llama Plus is trialing." : "Llama Plus is active.";
+    }
+    var planLine = document.getElementById("subscriber-plan");
+    if (planLine) planLine.textContent = "Current plan · " + planName;
+    var manage = document.getElementById("manage-subscription");
+    if (manage) manage.href = (state && state.portal_url) || "/api/portal";
+    if (pricingTitle) pricingTitle.textContent = "Your subscription";
+    if (pricingSub) {
+      pricingSub.textContent = status === "trialing"
+        ? "Your Llama Plus trial is underway."
+        : "Llama Plus is active on your account.";
+    }
+    plans.hidden = true;
+    card.hidden = false;
+  };
+
+  window.clearLlamaSubscription = function () {
+    var card = document.getElementById("subscriber-card");
+    var plans = document.querySelector("#pricing .plans");
+    if (card) card.hidden = true;
+    if (plans) plans.hidden = false;
+    if (pricingTitle) pricingTitle.textContent = defaultPricingTitle;
+    if (pricingSub) pricingSub.textContent = defaultPricingSub;
+  };
 
   var priceUrl = "/api/price" + (pageCountry() ? "?country=" + pageCountry() : "");
   fetch(priceUrl, { cache: "no-store" })

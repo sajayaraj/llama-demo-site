@@ -2,7 +2,7 @@
   "name": "llama-demo-site",
   "private": true,
   "scripts": {
-    "test": "node test/webhook-signature.js && node test/payments.js && node test/auth-messages.js && node test/supabase-public.js && node test/checkout-account.js && node test/yearly-price.js && node test/portal-return.js",
+    "test": "node test/webhook-signature.js && node test/payments.js && node test/auth-messages.js && node test/supabase-public.js && node test/checkout-account.js && node test/yearly-price.js && node test/portal-return.js && node test/checkout-guard.js",
     "bundle-auth": "esbuild scripts/supabase-browser.js --bundle --format=iife --outfile=vendor/supabase.js --minify --banner:js=\"/* @supabase/supabase-js browser build. Rebuild with npm run bundle-auth. */\""
   },
   "description": "Llama Inc. demo landing page with Stripe Checkout and a subscriber webhook.",

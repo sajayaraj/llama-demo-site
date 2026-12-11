@@ -121,6 +121,20 @@
     try { return localStorage.getItem("llama.login_email") || ""; } catch (err) { return ""; }
   }
 
+  function storedStatus() {
+    try { return localStorage.getItem("llama.plus_status") || ""; } catch (err) { return ""; }
+  }
+
+  function activeCopy(status) {
+    var trialing = status === "trialing";
+    return {
+      kicker: trialing ? "Llama Plus trialing" : "Llama Plus active",
+      sub: trialing
+        ? "Your free trial is underway. Unlimited plans, live rebooking, and a concierge when the day changes."
+        : "Unlimited plans, live rebooking, and a concierge when the day changes."
+    };
+  }
+
   function welcomeFromPortal(section) {
     if (!section) return;
     var params;
@@ -158,11 +172,12 @@
     var sessionId = read();
     var email = loginEmail();
     if (!sessionId && email) {
+      var cached = activeCopy(storedStatus());
       mount(root, {
         mode: "active",
-        kicker: "Llama Plus active",
+        kicker: cached.kicker,
         title: "Your premium tools",
-        sub: "Unlimited plans, live rebooking, and a concierge when the day changes.",
+        sub: cached.sub,
         manageHref: "/api/portal?email=" + encodeURIComponent(email)
       });
       return;
@@ -181,11 +196,12 @@
       .then(function (res) { return res.json(); })
       .then(function (data) {
         if (data && data.is_premium) {
+          var live = activeCopy(data.status);
           mount(root, {
             mode: "active",
-            kicker: "Llama Plus active",
+            kicker: live.kicker,
             title: "Your premium tools",
-            sub: "Unlimited plans, live rebooking, and a concierge when the day changes.",
+            sub: live.sub,
             manageHref: "/api/portal?session_id=" + encodeURIComponent(sessionId)
           });
           return;

@@ -1,7 +1,8 @@
-.nav-actions, .account-area { display: inline-flex; align-items: center; gap: 14px; }
+.nav-actions, .account-area { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 14px; }
 .header-login, .header-logout {
   background: transparent; border: 0; padding: 0; cursor: pointer;
   color: var(--teal, #0f6b62); font: inherit; font-weight: 600; font-size: 15px;
+  white-space: nowrap;
 }
 .header-login:hover, .header-logout:hover { color: var(--teal-dark, #0a4f49); }
 .account-name {
@@ -10,7 +11,7 @@
 }
 .account-manage,
 .nav-links .account-manage,
-.nav-actions .account-manage { color: var(--teal, #0f6b62); font-weight: 700; font-size: 15px; text-decoration: underline; }
+.nav-actions .account-manage { color: var(--teal, #0f6b62); font-weight: 700; font-size: 15px; text-decoration: underline; white-space: nowrap; }
 .account-manage:hover,
 .nav-links .account-manage:hover,
 .nav-actions .account-manage:hover { color: var(--teal-dark, #0a4f49); }

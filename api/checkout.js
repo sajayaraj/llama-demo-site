@@ -1,6 +1,8 @@
 const Stripe = require('stripe');
+const subscribers = require('../db/subscribers');
 const { customerEmailForCheckout } = require('../lib/checkout-account');
 const { priceIdForPlan } = require('../lib/llama-prices');
+const { entitledSubscription, portalPath } = require('../lib/subscription-guard');
 const { bearerToken, userFromRequest } = require('../lib/supabase-user');
 
 function headerValue(req, name) {
@@ -83,6 +85,33 @@ module.exports = async function handler(req, res) {
         return;
       }
     }
+    // Stop before Checkout is created. An active or trialing subscriber must
+    // not open a second session, including a direct call to this endpoint.
+    if (signedIn) {
+      const existing = await entitledSubscription({
+        email: signedIn.email,
+        stripe,
+        findEntitledByEmail: subscribers.findEntitledByEmail,
+        upsertSubscriber: subscribers.upsertSubscriber,
+      });
+      if (existing) {
+        const portalUrl = portalPath(signedIn.email, existing.checkoutSessionId);
+        if (req.method === 'POST') {
+          sendJson(res, 409, {
+            already_subscribed: true,
+            status: existing.status,
+            plan: existing.plan,
+            portal_url: portalUrl,
+          });
+          return;
+        }
+        res.statusCode = 303;
+        res.setHeader('Location', portalUrl);
+        res.setHeader('Cache-Control', 'no-store');
+        res.end();
+        return;
+      }
+    }
     const sessionParams = {
       mode: 'subscription',
       line_items: [{ price: await priceIdForPlan(stripe, selectedPlan(req)), quantity: 1 }],
@@ -116,6 +145,11 @@ module.exports = async function handler(req, res) {
     res.end();
   } catch (err) {
     const message = err && err.message ? err.message : 'Unknown error';
-    sendText(res, 500, `Could not start checkout. ${message}`);
+    const text = `Could not start checkout. ${message}`;
+    if (req.method === 'POST') {
+      sendJson(res, 500, { error: text });
+      return;
+    }
+    sendText(res, 500, text);
   }
 };
